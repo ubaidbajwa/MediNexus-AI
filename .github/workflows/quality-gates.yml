@@ -1,0 +1,59 @@
+name: Engineering Quality Gates
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Security and Quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Install UV
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+        with:
+          version: "0.13.9"
+          require-checksums: true
+          enable-cache: false
+
+      - name: Install pinned Python
+        run: uv python install
+
+      - name: Install locked dependencies
+        run: uv sync --locked
+
+      - name: Repository path security
+        run: uv run --locked --offline --no-sync python scripts/check-repository-security.py
+
+      - name: Repository content security
+        run: uv run --locked --offline --no-sync python scripts/check-repository-content.py
+
+      - name: Ruff lint
+        run: uv run --locked --offline --no-sync ruff check src/medinexus tests scripts
+
+      - name: Ruff formatting
+        run: uv run --locked --offline --no-sync ruff format --check src/medinexus tests scripts
+
+      - name: Static type safety
+        run: uv run --locked --offline --no-sync mypy
+
+      - name: Repository scanner regression tests
+        run: uv run --locked --offline --no-sync pytest tests/security/test_repository_security.py -q -p no:cacheprovider
+
+      - name: Application unit tests
+        run: uv run --locked --offline --no-sync pytest tests/unit/test_testing_foundation.py -q -p no:cacheprovider
