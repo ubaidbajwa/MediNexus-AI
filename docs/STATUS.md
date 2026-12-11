@@ -1,5 +1,62 @@
 # MediNexus AI - Development Status
 
+## Current Authoritative Checkpoint
+
+This section takes precedence over historical checkpoint
+summaries below. Preserve historical evidence without
+treating it as current verification.
+
+- Engineering foundation: Accepted with limitations.
+- Version control and CI: Established.
+- Previous main checkpoint: ecffcfe.
+- Historical regression baseline: 404 passing tests.
+- Historical evidence: 20261211T140756Z-3c2a9793.
+- MED-TASK-004.01A-D: Planning and review completed.
+- MED-TASK-004.01E: Architecture documentation created.
+- MED-TASK-004.01F: Documentation synchronization completed.
+- MED-TASK-004.01G: Local documentation checks passed; PR and CI acceptance required.
+- Next milestone after closure: MED-TASK-004.02.
+
+### Accepted architecture direction
+
+- Initial demonstration hospital: Ittefaq Hospital, Lahore.
+- Modular monolith with multi-tenant foundation.
+- Versioned and authorization-gated knowledge base.
+- Structured retrieval and evidence-supported RAG.
+- Document-to-Action Intelligence as flagship capability.
+- English and Roman Urdu mandatory.
+- Urdu script secondary and subject to evaluation.
+- Free-first development.
+- Provider-independent AI interfaces.
+- Thin end-to-end implementation strategy.
+
+### Authoritative references
+
+- docs/02-product-requirements.md
+- docs/adr/ADR-004-knowledge-architecture-strategy.md
+- docs/architecture/knowledge-data-architecture.md
+- docs/architecture/rag-architecture-strategy.md
+- docs/research/hospital-ai-architecture-review.md
+- docs/product/commercial-product-strategy.md
+- docs/evaluation/ai-evaluation-strategy.md
+
+### Outstanding limitations
+
+- Hospital source authorization not established.
+- Data governance and AI threat model pending.
+- AI architecture implementation and benchmarks pending.
+- Runtime AI sandbox enforcement unverified.
+- Human privacy checklist verification outstanding.
+- Third-party license evidence outstanding.
+- Customer demand and willingness to pay unverified.
+- Production deployment and commercial release not authorized.
+
+### Historical checkpoint records
+
+The remaining sections preserve earlier engineering history.
+Where historical status differs from the current checkpoint,
+use this authoritative section.
+
 ## Project
 
 Hospital Patient Access and Administrative Intelligence Platform.

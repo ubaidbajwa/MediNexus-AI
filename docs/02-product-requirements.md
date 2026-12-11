@@ -71,3 +71,28 @@ Ittefaq Hospital, Lahore, using publicly available information and synthetic doc
 The MVP must demonstrate reliable hospital information retrieval, OCR-driven administrative workflows, accurate pricing calculations, safe fallback behavior, and reusable website integration.
 
 All quality targets require empirical validation before commercial production release.
+
+## Knowledge Architecture Baseline
+
+MED-TASK-004.01 establishes the accepted knowledge and
+AI architecture direction under ADR-004.
+
+All existing mandatory MVP features and quality targets
+remain applicable.
+
+Document-to-Action Intelligence remains the flagship
+product capability.
+
+English and Roman Urdu remain mandatory.
+Urdu script remains secondary and an early evaluation candidate.
+
+Architecture, commercial and evaluation references:
+
+- docs/adr/ADR-004-knowledge-architecture-strategy.md
+- docs/architecture/knowledge-data-architecture.md
+- docs/architecture/rag-architecture-strategy.md
+- docs/product/commercial-product-strategy.md
+- docs/evaluation/ai-evaluation-strategy.md
+
+These references establish design intent.
+Implementation and empirical validation remain pending.
