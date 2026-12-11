@@ -1,0 +1,98 @@
+# ==========================================
+# MediNexus AI - Git Exclusion Policy
+# ==========================================
+
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+credentials.json
+secrets.json
+service-account.json
+service_account.json
+id_rsa
+id_ed25519
+.netrc
+.npmrc
+.pypirc
+secrets/
+
+# Python virtual environments
+.venv/
+venv/
+
+# Python generated files
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Testing and quality tools
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Cookiecutter Data Science - Data lifecycle
+data/**
+!data/**/
+!data/**/.gitkeep
+
+# AI models and generated artifacts
+models/**
+!models/**/
+!models/**/.gitkeep
+*.safetensors
+*.gguf
+*.onnx
+
+# Patient documents and runtime storage
+uploads/
+patient_data/
+runtime/
+temp/
+logs/
+*.log
+*.db
+*.sqlite
+*.sqlite3
+
+# Jupyter notebooks
+.ipynb_checkpoints/
+
+# Frontend dependencies
+node_modules/
+.next/
+
+# Infrastructure and local configuration
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# IDE and operating system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Git scanners inspect indexed blobs and apply stricter content and mode checks.
+# These exclusions prevent normal working-tree discovery of the same categories.
+# Generated security verification evidence
+/reports/security-evidence/
+
+# Local package verification artifacts
+/reports/package-verification/
+
+/reports/dependency-audit/
+
+/reports/sbom/

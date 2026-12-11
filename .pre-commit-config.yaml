@@ -1,0 +1,47 @@
+minimum_pre_commit_version: 4.7.0
+default_install_hook_types:
+- pre-commit
+fail_fast: false
+repos:
+- repo: local
+  hooks:
+  - id: medinexus-sensitive-files
+    name: MediNexus sensitive file protection
+    entry: uv run --locked python scripts/check-repository-security.py
+    language: system
+    pass_filenames: false
+    always_run: true
+    stages:
+    - pre-commit
+  - id: medinexus-credential-content
+    name: MediNexus credential content protection
+    entry: uv run --locked python scripts/check-repository-content.py
+    language: system
+    pass_filenames: false
+    always_run: true
+    stages:
+    - pre-commit
+  - id: medinexus-ruff-lint
+    name: MediNexus Ruff lint
+    entry: uv run --locked ruff check src/medinexus tests scripts
+    language: system
+    pass_filenames: false
+    always_run: true
+    stages:
+    - pre-commit
+  - id: medinexus-ruff-format
+    name: MediNexus Ruff formatting
+    entry: uv run --locked ruff format --check src/medinexus tests scripts
+    language: system
+    pass_filenames: false
+    always_run: true
+    stages:
+    - pre-commit
+  - id: medinexus-mypy
+    name: MediNexus static type safety
+    entry: uv run --locked mypy
+    language: system
+    pass_filenames: false
+    always_run: true
+    stages:
+    - pre-commit

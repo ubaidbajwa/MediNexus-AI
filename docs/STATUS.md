@@ -1,0 +1,149 @@
+# MediNexus AI - Development Status
+
+## Project
+
+Hospital Patient Access and Administrative Intelligence Platform.
+
+- Project owner: Ubaid
+- Technical planning and review: ChatGPT
+- Implementation agent: Codex
+- Development strategy: Free-first and security-focused
+- Local development: VS Code, Python, UV
+- AI experimentation: Google Colab
+
+## Current checkpoint
+
+- Completed onboarding: MED-TASK-003.09F.AI.1
+- Agent instructions: MED-TASK-003.09F.AI.2
+- Active task: None
+- Next task: MED-TASK-003.09G
+- Original engineering checkpoint: MED-TASK-003.09F.6
+
+## Engineering baseline
+
+| Metric | Value | Evidence status |
+|---|---|---|
+| Historical regression tests | 319 | Historical verified |
+| Current regression tests | 402 | MED-TASK-003.09F.6 evidence verified |
+| Application statements | 514 / 514 | Current evidence verified |
+| Application branches | 130 / 130 | Current evidence verified |
+| Application coverage | 100% statements and branches | Current evidence verified |
+| Ruff / formatting | Passed | Current evidence verified |
+| MyPy | 0 errors | Current evidence verified |
+| Scanner and Git integration tests | 78 passed | Current evidence verified |
+| Full configured pre-commit hooks | 5 / 5 passed in isolated commit | Current evidence verified |
+| Documented security controls | 56 | Inspected |
+| Configured pre-commit hooks | 5 | Inspected |
+| Production dependencies | 16 | Historical verified |
+| External dependencies | 65 | Historical verified |
+
+Historical security evidence run:
+20261208T221523Z-26d6d7c8
+
+Current MED-TASK-003.09F.6 evidence run:
+20261211T000614Z-2fcc067d
+
+Historical evidence must not be overwritten or represented
+as fresh verification of modified source files.
+
+## Remaining engineering milestones
+
+| Task | Description | Status |
+|---|---|---|
+| AI.1 | Secure repository onboarding | Accepted |
+| AI.2 | Permanent agent instructions | Owner reported complete |
+| AI.3 | Project status management | Completed |
+| AI.4 | Reusable engineering workflows | Completed |
+| AI.5 | Permission and lifecycle guardrails | Configuration verified |
+| 003.09F.5 | Git security integration testing | Complete |
+| 003.09F.6 | Security review corrections and evidence closure | Complete |
+| 003.09G | Unified quality gates | Pending |
+| 003.09H | Engineering foundation closure | Pending |
+| 003.10 | Git baseline, GitHub and CI/CD | Pending |
+| 004 onwards | Core product development | Pending |
+
+## Outstanding findings
+
+| ID | Finding | Priority |
+|---|---|---|
+| AI-FIND-001 through AI-FIND-007 | Git, scanner, evidence, and documentation findings resolved in F.5/F.6; see current evidence | Resolved |
+| AI-FIND-008 | Local pre-commit hooks can be bypassed by repository writers | Medium |
+| AI-FIND-009 | Runtime AI permission enforcement remains unverified | High |
+| AI-FIND-010 | Outstanding packageurl-python license evidence | Before release |
+
+## Development workflow
+
+1. Discuss requirements and technical approach.
+2. Obtain project owner authorization.
+3. Prepare scoped implementation instructions.
+4. Implement using the appropriate development environment.
+5. Execute relevant engineering and security verification.
+6. Review actual results and outstanding risks.
+7. Create an approved Git checkpoint.
+8. Update this status document.
+9. Stop before beginning another milestone.
+
+## Security boundaries
+
+Follow AGENTS.md and existing security documentation.
+
+Never expose actual credentials, API keys, private keys,
+secret environment files or real patient information.
+
+Do not perform unapproved dependency changes,
+network operations, Git commits or external uploads.
+
+## Development environments
+
+VS Code:
+Application development, integration, security, testing,
+documentation, Git and CI/CD.
+
+Google Colab:
+Approved GPU-intensive AI experiments, embedding evaluation,
+OCR benchmarking and model experiments.
+
+Only synthetic or approved non-confidential data may be used.
+
+## Release status
+
+- Engineering foundation: In progress
+- First Git commit: Pending
+- Commercial redistribution: Approval pending
+- Production hospital deployment: Not authorized
+
+MED-TASK-003.09F.5 synthetic Git integration and scanner hardening
+and MED-TASK-003.09F.6 evidence closure were verified locally.
+
+The current run contains 402 passing regression tests, no failures or
+skips, 100% application statement and branch coverage, zero Ruff findings,
+zero MyPy errors, 78 repository scanner/Git integration tests, and a
+successful isolated synthetic commit through all five configured hooks.
+Application coverage does not measure repository tooling or scanner code.
+
+## Status maintenance
+
+Update this document after each accepted milestone.
+Record actual verification results and evidence references.
+Distinguish owner-reported results from independently
+verified engineering evidence.
+
+Do not duplicate detailed architecture or security documents.
+
+
+## Engineering Foundation Closure
+
+- MED-TASK-003.09F.6: Completed
+- MED-TASK-003.09G: Static quality gate established
+- MED-TASK-003.09H: Foundation accepted with documented limitations
+- Current milestone: MED-TASK-003.10
+- Accepted regression baseline: 404 tests
+- Accepted evidence: 20261211T140756Z-3c2a9793
+- First Git commit: Pending
+- GitHub and CI/CD: Pending
+
+Current closure record:
+docs/engineering/engineering-foundation-closure.md
+
+This section supersedes earlier checkpoint summaries.
+Outstanding limitations remain tracked in the closure record.
