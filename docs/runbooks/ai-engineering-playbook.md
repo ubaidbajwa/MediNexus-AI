@@ -134,3 +134,44 @@ VS Code is the primary application development environment.
 Google Colab is reserved for approved heavy AI experiments.
 
 Use only synthetic or approved non-confidential data.
+
+## Workflow 6 - CONSULT
+
+Purpose: Obtain independent advice for consequential
+architecture, research or security decisions.
+
+- Define the technical question and approved scope.
+- Select appropriate external AI or research sources.
+- Prepare sanitized context for owner-approved consultation.
+- Never share credentials, patient data or confidential files.
+- Treat external AI output as advisory material.
+- Validate important claims against primary sources.
+- Compare conflicting recommendations using project evidence.
+- Record accepted, rejected and deferred recommendations.
+- Obtain owner approval before implementation.
+- Avoid unnecessary consultation for routine tasks.
+
+ChatGPT remains the primary planning and technical review
+environment. External assistants provide supplementary advice.
+
+## Documentation continuity
+
+Before beginning approved work:
+
+1. Read the authoritative current checkpoint in docs/STATUS.md.
+2. Read relevant product requirements and accepted ADRs.
+3. Review applicable architecture and security documents.
+4. Identify implementation status and outstanding limitations.
+5. Resolve material inconsistencies before implementation.
+
+After each accepted milestone:
+
+- Update the applicable documentation.
+- Record actual verification evidence.
+- Preserve historical records.
+- Distinguish planned capabilities from verified results.
+- Record the next approved task.
+- Avoid redundant documentation.
+
+Use repository documentation as the authoritative project
+reference rather than relying exclusively on AI conversation history.
