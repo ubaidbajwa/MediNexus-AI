@@ -147,3 +147,21 @@ docs/engineering/engineering-foundation-closure.md
 
 This section supersedes earlier checkpoint summaries.
 Outstanding limitations remain tracked in the closure record.
+
+
+## Version Control and CI Closure
+
+- MED-TASK-003.10: Infrastructure established
+- First Git commit: bb5d991
+- First CI integration commit: 8a9c041
+- Private GitHub repository: Established
+- First pull request: Merged
+- Automated targeted CI: Passed
+- Required status check: Owner-confirmed
+- Next development phase: MED-TASK-004
+
+Reference:
+docs/engineering/version-control-and-ci.md
+
+Existing security and release limitations remain applicable.
+This section supersedes earlier checkpoint summaries.
