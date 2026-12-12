@@ -2,9 +2,9 @@
 
 ## Authority and scope
 
-- The human project owner has final approval authority.
-- ChatGPT provides technical leadership, planning, architecture, security strategy, and task instructions.
-- Codex implements, debugs, tests, and documents approved work.
+- The project owner has final technical and approval authority.
+- Architecture, technical planning and security decisions require project owner review and approval.
+- Development assistants may support approved implementation, debugging, testing and documentation.
 - Do not expand scope, change approved architecture, or begin another milestone without authorization.
 - Recommend improvements when justified, but do not implement unapproved changes.
 

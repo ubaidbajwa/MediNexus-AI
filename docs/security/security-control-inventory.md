@@ -295,3 +295,47 @@ AI permission evidence validates stored configuration only.
 
 Runtime sandbox enforcement remains unverified.
 <!-- MED-SEC-CURRENT:END -->
+
+## AI Security Requirements Extension
+
+Milestone: MED-TASK-004.02
+
+The existing 56 security control identifiers remain applicable.
+
+The AI security extension establishes:
+
+- 22 AI-specific threat identifiers.
+- 22 corresponding security acceptance requirements.
+- Complete one-to-one threat-to-acceptance mapping.
+- Data governance and privacy requirements.
+- Source authorization and acquisition requirements.
+- Security verification and release-blocking criteria.
+
+All AI-specific acceptance requirements remain PLANNED.
+
+Structural traceability validation passed.
+Technical implementation and security effectiveness
+verification remain pending.
+
+### Related engineering evidence
+
+Automated targeted CI was established through PR #1.
+Required status-check configuration is owner-confirmed.
+Negative enforcement testing remains outstanding.
+
+An SBOM document and verification runbook exist.
+Ongoing SBOM maintenance and commercial license clearance
+remain applicable requirements.
+
+These records do not independently establish complete
+verification of MED-SEC-052 or MED-SEC-056.
+
+### References
+
+- docs/security/data-governance-policy.md
+- docs/security/source-authorization-policy.md
+- docs/security/ai-threat-model.md
+- docs/security/ai-security-acceptance-criteria.md
+- docs/security/software-bill-of-materials.md
+- docs/runbooks/sbom-verification.md
+- docs/engineering/version-control-and-ci.md

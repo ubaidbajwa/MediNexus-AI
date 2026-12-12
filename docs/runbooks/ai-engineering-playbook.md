@@ -151,8 +151,8 @@ architecture, research or security decisions.
 - Obtain owner approval before implementation.
 - Avoid unnecessary consultation for routine tasks.
 
-ChatGPT remains the primary planning and technical review
-environment. External assistants provide supplementary advice.
+The project owner retains responsibility for engineering
+decisions. Development assistants provide supplementary advice.
 
 ## Documentation continuity
 
@@ -175,3 +175,27 @@ After each accepted milestone:
 
 Use repository documentation as the authoritative project
 reference rather than relying exclusively on AI conversation history.
+
+## Engineering ownership and technical competency
+
+The project owner retains responsibility for technical
+decisions, implementation acceptance and release approval.
+
+Development tools support engineering work but do not
+replace technical understanding or independent verification.
+
+For major implementation milestones:
+
+- Understand the underlying technical concepts.
+- Explain architecture choices and trade-offs.
+- Review important implementation paths.
+- Understand security boundaries and failure behavior.
+- Reproduce relevant verification results.
+- Demonstrate the ability to debug and maintain the system.
+
+Product documentation must focus on requirements,
+architecture, implementation and measurable evidence.
+
+Describe AI-assisted development accurately where relevant.
+Do not misrepresent authorship, verification or professional
+qualifications.

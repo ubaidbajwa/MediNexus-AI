@@ -15,10 +15,10 @@ engineering and RAG architecture before implementation.
 
 ## Participants
 
-- Human project owner: Final decision authority.
-- ChatGPT: Primary architecture and technical planning.
-- Perplexity: External research and technology consultation.
-- Claude: Independent architecture and security review.
+- Project owner: Final decision authority.
+- ChatGPT: AI-assisted architecture planning.
+- Perplexity: Supplementary AI-assisted research.
+- Claude: Supplementary AI-assisted architecture review.
 
 External AI responses are advisory material, not independent
 proof of technical correctness or regulatory compliance.
