@@ -10,8 +10,8 @@ Implementation and empirical verification pending.
 MediNexus AI requires a secure, commercially reusable
 hospital administrative intelligence architecture.
 
-The initial architecture was reviewed through independent
-Perplexity and Claude consultations and reconciled against
+The initial architecture was evaluated through supplementary
+AI-assisted technical consultation and reconciled against
 existing product and security requirements.
 
 ## Decisions

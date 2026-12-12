@@ -70,9 +70,9 @@ The first workflow execution passed.
 
 ## Hybrid development strategy
 
-- ChatGPT: Planning, architecture and technical review.
+- Engineering planning: Architecture, requirements and technical review.
 - PowerShell: Routine commands, files and documentation.
-- Codex: Complex implementation and debugging.
+- Development tooling: Approved implementation and debugging.
 - Google Colab: Approved GPU-intensive AI experiments.
 
 Avoid unnecessary token consumption and repeated testing.

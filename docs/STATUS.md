@@ -14,8 +14,10 @@ treating it as current verification.
 - MED-TASK-004.01A-D: Planning and review completed.
 - MED-TASK-004.01E: Architecture documentation created.
 - MED-TASK-004.01F: Documentation synchronization completed.
-- MED-TASK-004.01G: Local documentation checks passed; PR and CI acceptance required.
-- Next milestone after closure: MED-TASK-004.02.
+- MED-TASK-004.01G: Documentation baseline merged through PR #3 (dee1123).
+- MED-TASK-004.02A-E: Security planning and structural traceability verification completed.
+- MED-TASK-004.02F: Final repository verification and PR acceptance required.
+- Next milestone after closure: MED-TASK-004.03.
 
 ### Accepted architecture direction
 
@@ -39,11 +41,15 @@ treating it as current verification.
 - docs/research/hospital-ai-architecture-review.md
 - docs/product/commercial-product-strategy.md
 - docs/evaluation/ai-evaluation-strategy.md
+- docs/security/data-governance-policy.md
+- docs/security/source-authorization-policy.md
+- docs/security/ai-threat-model.md
+- docs/security/ai-security-acceptance-criteria.md
 
 ### Outstanding limitations
 
 - Hospital source authorization not established.
-- Data governance and AI threat model pending.
+- Data governance and AI threat model documented; technical enforcement pending.
 - AI architecture implementation and benchmarks pending.
 - Runtime AI sandbox enforcement unverified.
 - Human privacy checklist verification outstanding.
@@ -62,8 +68,7 @@ use this authoritative section.
 Hospital Patient Access and Administrative Intelligence Platform.
 
 - Project owner: Ubaid
-- Technical planning and review: ChatGPT
-- Implementation agent: Codex
+- Engineering workflow: Developer-directed, AI-assisted development
 - Development strategy: Free-first and security-focused
 - Local development: VS Code, Python, UV
 - AI experimentation: Google Colab

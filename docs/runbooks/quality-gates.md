@@ -61,7 +61,7 @@ Run ID: 20261211T140756Z-3c2a9793
 
 Use targeted checks during implementation.
 Avoid redundant full regression executions.
-Reserve Codex for complex implementation and debugging.
+Reserve advanced development tooling for complex implementation and debugging.
 
 ## References
 

@@ -7,7 +7,7 @@
 - Status: Accepted architecture baseline
 - Implementation status: Planned
 - Initial demonstration hospital: Ittefaq Hospital, Lahore
-- Decision authority: Human project owner
+- Decision authority: Project owner
 
 ## Purpose
 
