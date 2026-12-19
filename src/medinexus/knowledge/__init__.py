@@ -1,0 +1,1 @@
+"""Typed knowledge data contracts."""

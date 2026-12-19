@@ -311,11 +311,26 @@ The AI security extension establishes:
 - Source authorization and acquisition requirements.
 - Security verification and release-blocking criteria.
 
-All AI-specific acceptance requirements remain PLANNED.
+All AI-specific acceptance requirements remain `PLANNED` at their full
+operational scope. Structural traceability validation passed.
 
-Structural traceability validation passed.
-Technical implementation and security effectiveness
-verification remain pending.
+### MED-TASK-004.03 implementation progress
+
+The typed knowledge foundation adds a regression-verified source authorization
+evaluator, classification and structural lifecycle gates, and source
+governance completeness checks. This is domain evidence for
+`MED-AI-AC-001` and supports portions of `MED-SEC-030`, `MED-SEC-045` and
+`MED-SEC-046`. Their inventory status still reflects broader operational
+requirements. Source and document metadata, fingerprints, and review owner and
+freshness policy representation are structural. Cross-record integrity and
+trusted review evidence remain outstanding.
+
+The evaluator does not establish authentication (`MED-SEC-028`), database RLS
+(`MED-SEC-031`), safe ingestion (`MED-SEC-042`) or retention and deletion
+(`MED-SEC-055`). For the applicable acceptance criteria and deferred runtime
+enforcement, see the [AI security reconciliation](ai-security-acceptance-criteria.md#knowledge-foundation-reconciliation).
+The [owner-reported regression checkpoint](../STATUS.md#knowledge-foundation-verification)
+is recorded separately from the managed backend evidence sections above.
 
 ### Related engineering evidence
 

@@ -32,6 +32,29 @@ Do not automatically retry failed runs.
 - Explicit execution mode validation
 - Environment restoration
 
+## Optional isolated pytest directory on Windows
+
+If pytest setup fails with access denied in its default temporary directory,
+review the error before using this workaround. In a regular PowerShell session
+at the repository root, use a new per-run path outside the checkout under the
+current user's local application data directory.
+
+```powershell
+$MediNexusTestRunRoot = Join-Path $env:LOCALAPPDATA 'MediNexus-AI-TestRuns'
+New-Item -ItemType Directory -Force -Path $MediNexusTestRunRoot | Out-Null
+$PytestTemp = Join-Path $MediNexusTestRunRoot ([guid]::NewGuid().ToString('N'))
+if (Test-Path -LiteralPath $PytestTemp) {
+    throw 'The pytest temporary directory must be unique and unused.'
+}
+uv run --locked --offline --no-sync pytest -q -p no:cacheprovider --basetemp "$PytestTemp" --tb=short
+```
+
+Use the full suite without excluding security tests. This workaround avoids
+administrator privileges, permission changes and cleanup of unrelated
+temporary files. It works around the failing default location for the current
+execution. Any required checkpoint evidence remains a separate verification
+step under the existing runbook.
+
 ## Verified static baseline
 
 - Ruff lint: Passed
