@@ -5,7 +5,7 @@
 - Task: MED-TASK-004.01
 - Version: 1.0
 - Status: Accepted architecture baseline
-- Implementation status: Planned
+- Implementation status: Typed knowledge foundation implemented and regression-verified. Runtime enforcement remains pending.
 - Initial demonstration hospital: Ittefaq Hospital, Lahore
 - Decision authority: Project owner
 
@@ -138,8 +138,61 @@ Chunk metadata:
 - Embedding model and version
 - Language and script
 
-Exact fields and validation rules will be established
-during MED-TASK-004.03.
+These are architecture targets. The subset implemented in MED-TASK-004.03
+is recorded below.
+
+## Implemented knowledge foundation
+
+- Shared string enums and frozen tenant and facility identity contracts
+  represent exact organization and facility scope.
+- Frozen source registry and authorization contracts represent source
+  identity, status, exact permissions, evidence references, and grant,
+  expiry, revocation and review timestamps.
+- Document and version contracts represent document and source identifiers,
+  tenant scope, classification, declared format, acquisition timestamp,
+  and raw and optional normalized fingerprint metadata. A fingerprint
+  validates the shape of a SHA-256 digest and byte count.
+- The classification gate permits public and synthetic classifications to
+  proceed to other gates. The lifecycle gate enforces structural transitions
+  independently of authorization or publication approval.
+- Governance validation requires a review owner ID and a source-specific
+  freshness policy for completeness. The review interval and maximum content
+  age are separate policy values. An incomplete registry record can be
+  represented but cannot pass the authorization evaluator.
+- Deterministic synthetic unit and cross-contract integration checks cover
+  the foundation. Results are recorded in the
+  [verification checkpoint](../STATUS.md#knowledge-foundation-verification).
+
+### Source authorization evaluator
+
+`evaluate_source_authorization` fails closed on invalid inputs and missing
+authorization. It revalidates security-sensitive model fields, including
+nested scopes, and requires exact source ID, tenant and facility matches.
+An organization-scoped record has no facility ID and grants no implicit
+facility inheritance.
+
+Classification eligibility and governance completeness are independent
+gates. Authorization must be approved with valid approval metadata.
+Revoked records or approved records containing revocation metadata are
+denied. Timezone-aware timestamps are compared as UTC instants. The grant
+boundary is inclusive, expiry when supplied is exclusive, and the current
+governance review must be present, valid, and younger than the configured
+review interval. The review deadline is exclusive. The evaluator uses the
+supplied evaluation time and has no implicit system clock dependency.
+
+The evaluator checks one exact permission and returns an immutable decision
+with a deterministic internal reason code. Callers must independently check
+every permission required by a multi-permission operation and keep internal
+reasons away from untrusted callers. Callers must provide current
+authoritative records, trusted scope, verified review evidence and a
+trusted evaluation time. Authentication, facility ownership, reviewer
+identity and authority, database authorization and immediate revocation
+propagation require separate enforcement.
+
+Content age does not extend authorization validity or substitute for a current
+governance review. Stale content alone does not block authorized reacquisition
+intended to refresh it. Publication and retrieval must separately enforce
+content freshness and the applicable release requirements.
 
 ## Data classification
 
@@ -193,7 +246,9 @@ information.
 - Untrusted-content handling.
 - No access to private portals or patient databases.
 
-Detailed controls will be defined in MED-TASK-004.02.
+The [source authorization policy](../security/source-authorization-policy.md)
+defines the acquisition requirements. Runtime destination validation and
+transport and processing controls remain pending.
 
 ## Storage boundaries
 
@@ -221,17 +276,25 @@ until measurable requirements justify them.
 
 ## Outstanding requirements
 
-- Hospital source authorization
-- Data governance policy
-- AI-specific threat model
-- Formal metadata contracts
-- Retention and deletion rules
-- Knowledge release implementation
-- Tenant isolation verification
-- Commercial and legal review
+The stage groups below follow the existing knowledge lifecycle. They identify
+where each requirement applies. Milestone IDs and owners have not been
+assigned here.
 
-This document records design intent. It does not establish
-implementation, regulatory compliance or production readiness.
+| Existing stage or boundary | Deferred enforcement |
+|---|---|
+| Source identity and authorization before acquisition | Authenticate callers, resolve authoritative tenant and facility ownership, load current authoritative source and authorization records, and verify reviewer identity, authority and evidence against trusted records. Hospital source authorization remains outstanding. |
+| Acquisition and extraction | Validate source URLs and actual destinations, prevent SSRF and DNS rebinding, enforce secure acquisition and extraction, and screen for private data before persistent storage. |
+| Provenance and versioned records | Enforce source-to-document and document-to-version relationships, cross-record tenant scope and classification consistency, and fingerprint verification against acquired bytes. |
+| Persistence and tenant isolation | Enforce database-level isolation and row-level security, with tenant boundaries across storage, caches and indexes. |
+| Staging, review, publication and retrieval | Enforce applicable content freshness, publication and release authorization, retrieval-time authorization, and tenant isolation through the serving path. |
+| Revalidation, retirement and rollback | Propagate revocation, invalidate caches and indexes, prevent rollback from restoring ineligible information, and enforce retention and deletion. |
+
+The current contracts lack a trusted review-event link between evidence,
+the actual reviewer and the responsible review owner. Cross-record
+integrity and reviewer ownership or authority must be established by
+future trusted services or dedicated validators. Operational verification,
+commercial and legal review, regulatory compliance and production readiness
+remain outside the verified foundation scope.
 
 ## References
 

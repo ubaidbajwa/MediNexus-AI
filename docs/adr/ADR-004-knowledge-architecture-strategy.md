@@ -3,7 +3,12 @@
 ## Status
 
 Accepted for MVP development.
-Implementation and empirical verification pending.
+The typed knowledge foundation and source authorization evaluator are
+implemented and regression-verified at the domain layer in MED-TASK-004.03.
+Persistent authorization, runtime tenant isolation, release and retrieval
+enforcement, and empirical AI verification remain pending. See the
+[knowledge architecture implementation status](../architecture/knowledge-data-architecture.md#implemented-knowledge-foundation)
+and [verification checkpoint](../STATUS.md#knowledge-foundation-verification).
 
 ## Context
 

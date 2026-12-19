@@ -16,8 +16,48 @@ treating it as current verification.
 - MED-TASK-004.01F: Documentation synchronization completed.
 - MED-TASK-004.01G: Documentation baseline merged through PR #3 (dee1123).
 - MED-TASK-004.02A-E: Security planning and structural traceability verification completed.
-- MED-TASK-004.02F: Final repository verification and PR acceptance required.
-- Next milestone after closure: MED-TASK-004.03.
+- MED-TASK-004.02F: The previous checkpoint recorded final repository verification and PR acceptance as required.
+- Active development branch: `feat/knowledge-data-contracts`.
+- MED-TASK-004.03A through MED-TASK-004.03H: Implemented and verified within the knowledge foundation scope.
+- MED-TASK-004.03I.1: Owner-run full regression verification completed.
+- MED-TASK-004.03I.2: Documentation synchronization completed. Documentation review, staged security scanning, PR review and CI verification remain pending.
+- Expected next implementation milestone: MED-TASK-004.04, after MED-TASK-004.03 foundation closure.
+
+### Knowledge foundation verification
+
+The project owner reported 782 passing tests, zero failures and zero setup
+errors in 231.72 seconds. Targeted Ruff and MyPy checks passed for the
+implemented knowledge components.
+
+| Regression group | Passing tests |
+|---|---:|
+| Shared enums | 50 |
+| Tenant and facility identity | 35 |
+| Source and permission contracts | 33 |
+| Document contracts | 76 |
+| Classification and lifecycle | 59 |
+| Governance contract extension (additional tests) | 33 |
+| Authorization enforcement | 74 |
+| Knowledge contract integration | 18 |
+| **New knowledge subtotal** | **378** |
+| Historical engineering baseline | 404 |
+| **Combined suite** | **782** |
+
+The successful run used the following command with a unique temporary
+directory under `LOCALAPPDATA/MediNexus-AI-TestRuns`.
+
+```powershell
+uv run --locked --offline --no-sync pytest -q -p no:cacheprovider --basetemp "$PytestTemp" --tb=short
+```
+
+An earlier attempt returned 774 passes and eight setup errors due to Windows
+access denial in the default pytest temporary directory. The isolated directory
+workaround required no changes to code, controls, Windows permissions or test
+assertions. Permanent repair of the default directory was not established.
+See the [quality-gates runbook](runbooks/quality-gates.md) for the
+procedure. The result is an owner-reported regression checkpoint. Coverage,
+dependency audit results, JUnit artifacts and evidence manifests were outside
+this run's recorded evidence.
 
 ### Accepted architecture direction
 
@@ -49,7 +89,7 @@ treating it as current verification.
 ### Outstanding limitations
 
 - Hospital source authorization not established.
-- Data governance and AI threat model documented; technical enforcement pending.
+- Data governance and AI threat model documented. Domain-level source authorization is regression-verified. [Cross-contract and runtime enforcement](architecture/knowledge-data-architecture.md#outstanding-requirements) remain pending.
 - AI architecture implementation and benchmarks pending.
 - Runtime AI sandbox enforcement unverified.
 - Human privacy checklist verification outstanding.

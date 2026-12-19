@@ -5,7 +5,7 @@
 - Task: MED-TASK-004.02E
 - Version: 1.0
 - Status: Accepted development requirements
-- Implementation and verification: Pending
+- Implementation and verification: Domain-level progress recorded below. End-to-end acceptance remains pending.
 - Owner: Project engineering
 
 ## Purpose
@@ -55,6 +55,26 @@ evidence without duplicating their identifiers.
 
 Each acceptance requirement must be expanded into concrete
 test cases when its corresponding feature is implemented.
+
+### Knowledge foundation reconciliation
+
+The [MED-TASK-004.03 regression checkpoint](../STATUS.md#knowledge-foundation-verification)
+includes 74 authorization and 18 knowledge integration tests. This evidence
+applies to deterministic domain behavior. The matrix retains `PLANNED` for
+the full requirements because their operational acceptance remains pending.
+
+| Acceptance IDs | Verified component or structural representation | Outstanding enforcement |
+|---|---|---|
+| MED-AI-AC-001 | The source evaluator denies missing, malformed, expired, revoked and insufficient authorization. Regression cases exercise exact source and scope matching, governance completeness, review freshness and permission composition by callers. | Acquire current authoritative records and invoke all required permission checks at each operational boundary. |
+| MED-AI-AC-002, MED-AI-AC-003 | The source record carries source identity and applies structural URL checks. | Source authenticity, transport authentication, destination validation, unsafe redirect rejection, SSRF and DNS rebinding defenses. |
+| MED-AI-AC-004, MED-AI-AC-005 | Document contracts validate metadata. Classification eligibility is enforced in the source evaluator. | File and extraction safety, quarantine, and privacy screening before storage and publication. |
+| MED-AI-AC-006, MED-AI-AC-007 | Lifecycle transitions are structurally enforced. Governance review age is checked by the source evaluator. Review owner and fingerprints are represented as metadata. | Trusted review-event and evidence verification, cross-record consistency, digest verification against bytes, publication and release gates, and sanitized audit evidence. |
+| MED-AI-AC-008 | Evaluating a supplied expired or revoked record denies authorization. Content-age policy is represented separately. | Current-record lookup, revocation propagation, cache and index invalidation, content freshness and retrieval gates, and rollback restrictions. |
+| MED-AI-AC-009 | Synthetic tests exercise exact tenant and facility scope checks in the domain evaluator. | Authenticated caller scope, authoritative ownership, database row-level security, and runtime isolation tests across storage and retrieval. |
+| MED-AI-AC-018 | External processing is checked as a distinct permission. | Destination authorization and enforcement of prohibited transfers. |
+
+The [architecture outstanding requirements](../architecture/knowledge-data-architecture.md#outstanding-requirements)
+track the deferred cross-contract and runtime work by lifecycle boundary.
 
 ## Verification categories
 
