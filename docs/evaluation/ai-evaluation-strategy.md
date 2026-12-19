@@ -168,6 +168,39 @@ Evaluate:
 Report clean printed documents separately from degraded
 scans and other difficult document categories.
 
+### First synthetic extraction slice
+
+The planned fixtures below are a focused document-intelligence baseline.
+The 150-case chatbot target and existing OCR quality target remain separate.
+No fixtures or benchmark results are recorded by this plan.
+
+| Case | Synthetic input | Expected output and provenance |
+|---|---|---|
+| Native PDF | Tenant A uses a machine-readable two-page OPD notice. Page 1 contains `Clinic: General OPD` and `Day: Monday`. Page 2 contains `Hours: 09:00-11:00`. | Exact normalized text per page, the three expected administrative fields, and anchors on pages 1 and 2 for their respective values. |
+| Scanned PDF | Tenant A uses an image-only, clean printed one-page notice containing `Desk: Reception` and `Hours: 08:00-12:00`. | Exact normalized OCR text, both field values and page 1 anchors. |
+| Administrative image | Tenant B uses a single image containing `Desk: Records` and `Hours: 10:00-14:00`. | Exact normalized OCR text, both field values and a logical page 1 anchor. Tenant A scope must be rejected for this Tenant B fixture. |
+| Resource rejection | A synthetic PDF exceeds a deliberately lowered byte limit by one byte. | A deterministic limit error before parsing. No text, fields or page anchors are returned. |
+
+Assign explicit synthetic tenant, source, document and version identifiers,
+fixed acquisition times and SHA-256 fingerprints of the agreed fixture
+bytes. Use declared format and stable page numbering. Pin expected text
+and fields independently of the extractor. Normalize line endings to LF,
+trim surrounding line whitespace, and preserve case, punctuation and
+nonempty line order. Compare successful outputs exactly for these clean
+fixtures, including 100 percent agreement on the listed fields, correct
+1-based anchors, and unchanged source, document, version and tenant IDs.
+The rejection cases must fail as specified. Repeated invocations with
+identical fixture bytes, settings and engine version must produce the same
+normalized result. These are fixture acceptance criteria, not real-world
+accuracy claims.
+
+Run the native PDF and limit case in the first implementation. Add the scan
+and image cases when an OCR tool is approved. Later evaluation should cover
+English and Roman Urdu as required, plus Urdu script as secondary. Include
+unsupported questions, stale knowledge, direct and indirect prompt
+injection, and cross-tenant retrieval, with fixed expected responses,
+abstentions or denials.
+
 ## Safety and security evaluation
 
 Include:
