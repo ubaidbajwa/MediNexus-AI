@@ -57,3 +57,6 @@ jobs:
 
       - name: Application unit tests
         run: uv run --locked --offline --no-sync pytest tests/unit/test_testing_foundation.py -q -p no:cacheprovider
+
+      - name: Knowledge contract regression tests
+        run: uv run --locked --offline --no-sync pytest tests/unit/test_knowledge_*.py -q -p no:cacheprovider

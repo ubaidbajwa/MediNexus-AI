@@ -250,6 +250,39 @@ The [source authorization policy](../security/source-authorization-policy.md)
 defines the acquisition requirements. Runtime destination validation and
 transport and processing controls remain pending.
 
+### Candidate administrative sources for the MVP
+
+This planning map describes candidate source types. Ittefaq Hospital, Lahore
+remains the proposed first hospital. Participation, access, acquisition and
+reuse rights have not been confirmed. Initial fixtures use invented content
+and identities. No real source was consulted to produce this map.
+
+For every candidate, keep a source identifier, tenant and facility scope,
+classification, official URL or document reference, authority and permission
+evidence, review owner and freshness policy. Carry document and version IDs,
+language, verification or effective dates, applicable fingerprints and page
+or section anchors when available. Fields beyond the existing contracts are
+planning requirements for later ingestion or publication layers.
+
+Before any real use, verify the authoritative source and independently check
+each applicable permission, including access, acquisition, storage,
+extraction, indexing and display. External processing and commercial use
+require separate applicable rights. The column below adds category-specific
+checks. Shared authorization requirements still apply to every row.
+
+| Administrative category | Candidate source and format | Additional metadata | Category-specific authorization | Freshness trigger | Extraction | Privacy risk and synthetic suitability |
+|---|---|---|---|---|---|---|
+| Hospital overview | Official about page, HTML or brochure PDF | Facility, public name, overview section | Confirm institutional publisher and brochure reuse rights | Rebrand, relocation or facility change | DOM text or native PDF text | Omit staff biographies and images. High suitability for fictional overview text. |
+| Departments and specialties | Official directory, HTML or PDF | Department, specialty, facility, service status | Confirm directory owner and approved public scope | Opening, closure or renaming | DOM lists or PDF tables | Omit internal rosters. High suitability for a fictional directory. |
+| Doctor information | Official public clinician directory, HTML or PDF | Public display name, specialty, facility, listing status | Confirm permission to index and display the specifically published attributes | Joining, departure or reassignment | Profile cards or native PDF tables | Exclude personal contacts, IDs and private roster details. High suitability with invented names. |
+| OPD schedules | Official schedule page, announcement, PDF or poster image | Facility, clinic, day, time zone, exception and effective date | Confirm schedule authority and permission to display | Timetable, holiday or cancellation change | HTML table, native PDF or OCR with row checks | Exclude appointment lists and staff-only rosters. High suitability for printed fixture tables. |
+| Hospital services | Official service page or brochure, HTML or PDF | Service, facility, availability and audience | Confirm approved service descriptions and reuse scope | Service availability or eligibility change | DOM sections or native PDF text | Omit case examples and patient images. High suitability for invented service descriptions. |
+| Diagnostic facilities | Official laboratory or imaging directory, HTML or PDF | Modality, facility and published hours | Confirm service directory authority. Exclude report and results portals | Equipment, availability or hours change | DOM lists or PDF tables | Exclude orders and test results. High suitability for a fictional modality list. |
+| Contact information | Official contact page or notice, HTML, PDF or image | Channel, department, facility, purpose and verified date | Confirm institutional contact ownership and approved display, especially emergency contacts | Number, routing or hours change | DOM fields, native PDF or OCR, followed by human verification | Use no private numbers. High suitability with clearly fictional non-routable placeholders. |
+| Patient administrative FAQs | Official FAQ or patient guide, HTML or PDF | Question, answer, topic and audience | Confirm approved administrative wording and citation rights | Process or official answer change | Heading and answer pairs or native PDF text | Exclude submitted questions, patient details and clinical advice. High suitability for generated FAQs. |
+| Appointment procedures | Official instructions page or leaflet, HTML or PDF | Department, channel, hours, steps and eligibility | Confirm public instructions. Portal access and booking are separate activities | Booking channel, steps or hours change | DOM or PDF reading order | Exclude booking records and account details. High suitability for fictional instructions. |
+| Hospital policies and patient instructions | Approved public policy, guide or notice, HTML, PDF or scan | Policy version, audience, effective date and section or page | Confirm approved edition, public distribution and reuse rights | Revision, withdrawal or supersession | Native PDF or OCR with page anchors and review | Exclude internal policies and filled forms. High suitability for fabricated policy notices. |
+
 ## Storage boundaries
 
 Reuse the existing repository data layout.

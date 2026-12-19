@@ -8,7 +8,7 @@ treating it as current verification.
 
 - Engineering foundation: Accepted with limitations.
 - Version control and CI: Established.
-- Previous main checkpoint: ecffcfe.
+- Knowledge foundation main checkpoint: `a903f32728b0548e5b4fb8efc602903f2c1e26d8`.
 - Historical regression baseline: 404 passing tests.
 - Historical evidence: 20261211T140756Z-3c2a9793.
 - MED-TASK-004.01A-D: Planning and review completed.
@@ -17,17 +17,19 @@ treating it as current verification.
 - MED-TASK-004.01G: Documentation baseline merged through PR #3 (dee1123).
 - MED-TASK-004.02A-E: Security planning and structural traceability verification completed.
 - MED-TASK-004.02F: The previous checkpoint recorded final repository verification and PR acceptance as required.
-- Active development branch: `feat/knowledge-data-contracts`.
+- Active development branch: `feat/ai-source-evaluation`.
 - MED-TASK-004.03A through MED-TASK-004.03H: Implemented and verified within the knowledge foundation scope.
 - MED-TASK-004.03I.1: Owner-run full regression verification completed.
-- MED-TASK-004.03I.2: Documentation synchronization completed. Documentation review, staged security scanning, PR review and CI verification remain pending.
-- Expected next implementation milestone: MED-TASK-004.04, after MED-TASK-004.03 foundation closure.
+- MED-TASK-004.03I.2: Documentation synchronization completed. The knowledge foundation merged into `main` through PR #5.
+- MED-TASK-004.04A: Final pre-AI engineering readiness review completed and accepted. Local synthetic AI development is approved.
+- MED-TASK-004.04B: Source discovery and evaluation planning in progress on the development branch, pending review.
+- Real hospital acquisition, external processing of hospital data, and production multi-tenant deployment remain unapproved.
 
 ### Knowledge foundation verification
 
-The project owner reported 782 passing tests, zero failures and zero setup
-errors in 231.72 seconds. Targeted Ruff and MyPy checks passed for the
-implemented knowledge components.
+The project owner previously reported 782 passing tests, zero failures and
+zero setup errors in 231.72 seconds. Targeted Ruff and MyPy checks passed
+for the implemented knowledge components at that checkpoint.
 
 | Regression group | Passing tests |
 |---|---:|
@@ -61,7 +63,7 @@ this run's recorded evidence.
 
 ### Accepted architecture direction
 
-- Initial demonstration hospital: Ittefaq Hospital, Lahore.
+- Proposed initial demonstration hospital: Ittefaq Hospital, Lahore. Participation and source authorization are unconfirmed.
 - Modular monolith with multi-tenant foundation.
 - Versioned and authorization-gated knowledge base.
 - Structured retrieval and evidence-supported RAG.
