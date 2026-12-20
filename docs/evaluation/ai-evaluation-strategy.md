@@ -170,9 +170,8 @@ scans and other difficult document categories.
 
 ### First synthetic extraction slice
 
-The planned fixtures below are a focused document-intelligence baseline.
+The fixtures below define a focused document-intelligence baseline.
 The 150-case chatbot target and existing OCR quality target remain separate.
-No fixtures or benchmark results are recorded by this plan.
 
 | Case | Synthetic input | Expected output and provenance |
 |---|---|---|
@@ -194,12 +193,30 @@ identical fixture bytes, settings and engine version must produce the same
 normalized result. These are fixture acceptance criteria, not real-world
 accuracy claims.
 
-Run the native PDF and limit case in the first implementation. Add the scan
-and image cases when an OCR tool is approved. Later evaluation should cover
+The native PDF and limit cases run in the current suite. Add the scan
+and image extraction cases after OCR tool approval. Later evaluation should cover
 English and Roman Urdu as required, plus Urdu script as secondary. Include
 unsupported questions, stale knowledge, direct and indirect prompt
 injection, and cross-tenant retrieval, with fixed expected responses,
 abstentions or denials.
+
+#### Native PDF baseline result
+
+The deterministic 893-byte fixture produced these exact normalized outputs
+on Windows with Python 3.12.16 and pypdf 7.4.2.
+
+| Page | Normalized lines | Field values anchored to the page |
+|---|---|---|
+| 1 | `Clinic: General OPD`, `Day: Monday` | `clinic=General OPD`, `day=Monday` |
+| 2 | `Hours: 09:00-11:00` | `hours=09:00-11:00` |
+
+All 19 targeted tests passed, including repeatability, provenance, permission
+and scope rejection, resource limits, unreadable or encrypted input,
+image-only rejection, and worker timeout and cleanup. Median parser-only
+latency over 20 calls was 6.004 ms. One traced parser call peaked at 73,204
+bytes of Python allocations. These measurements exclude worker startup and
+do not measure process RSS or establish a hard memory ceiling. The wider OCR
+and chatbot benchmarks remain pending.
 
 ## Safety and security evaluation
 

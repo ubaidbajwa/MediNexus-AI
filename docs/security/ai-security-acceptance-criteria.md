@@ -76,6 +76,16 @@ the full requirements because their operational acceptance remains pending.
 The [architecture outstanding requirements](../architecture/knowledge-data-architecture.md#outstanding-requirements)
 track the deferred cross-contract and runtime work by lifecycle boundary.
 
+MED-TASK-004.05A adds local synthetic evidence for portions of
+`MED-AI-AC-001`, `MED-AI-AC-004` and `MED-AI-AC-019`. The native PDF service
+checks an explicit extraction grant and exact scope, validates the supplied
+fingerprint against bytes, rejects malformed and encrypted input, applies
+byte, page and output limits, and terminates timed-out parser workers.
+These are synthetic service-level results. Arbitrary uploads, a hard process
+memory ceiling, OCR, and runtime authorization and ingestion controls
+remain pending. The full acceptance statuses are unchanged.
+See the [targeted evaluation result](../evaluation/ai-evaluation-strategy.md#native-pdf-baseline-result).
+
 ## Verification categories
 
 ### Unit verification

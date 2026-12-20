@@ -108,50 +108,46 @@ Document content must not authorize external actions.
 No autonomous clinical decisions, unauthorized appointments,
 medical record access or treatment recommendations.
 
-### Proposed first local extraction implementation
+### First local native PDF extraction
 
-Start with native text extraction from the machine-readable synthetic OPD
+The native PDF service extracts text from the machine-readable synthetic OPD
 PDF in the [evaluation plan](../evaluation/ai-evaluation-strategy.md#first-synthetic-extraction-slice).
-Implement one local service-layer entry point, with no HTTP endpoint,
-network access, persistence, publication or automatic OCR fallback.
-An image-only page should report that OCR is required. The scanned PDF and
-standalone image remain follow-up cases.
+The service runs locally without an HTTP endpoint, network access, persistence,
+publication or automatic OCR fallback. An image-only page returns an
+OCR-required rejection. OCR for scans and images remains deferred.
 
 - **Input** — immutable synthetic PDF bytes, a `SourceRecord`, `DocumentRecord`
-  and `DocumentVersion`, and validated resource limits. Reuse `TenantScope`,
-  `DocumentFormat` and `ContentFingerprint`. Check the source and document
-  links, tenant and facility scope, synthetic classification, declared PDF
-  format, and the supplied fingerprint against the input bytes. Check the
-  byte budget before parsing and confirm the input format at the parser
-  boundary. Never fetch a URL provided by metadata.
+  and `DocumentVersion`, plus trusted scope, evaluation time, an applicable
+  `SourceAuthorization` and validated limits. The service checks exact record
+  linkage, scope, synthetic classification, declared format, byte count and
+  fingerprint before parsing. The existing evaluator checks `EXTRACTION`.
+  The caller still establishes the provenance and trust of the synthetic inputs.
 - **Output** — one deterministic in-memory extraction result, suitable for
   a synthetic JSON snapshot, with source, document and version IDs, scope,
   normalized page text, 1-based page anchors, and the fixture's administrative
   fields where supported. Report typed rejection or OCR-required outcomes
   without partial success. Preserve the original bytes and metadata as
   inputs and keep document contents out of operational logs.
-- **Limits** — use the configured 10 MiB upload and 20-page PDF defaults as
-  ceilings, with smaller limits for tests. Reject malformed, unsupported or
-  encrypted PDFs, page overflow and extraction work beyond an explicit
-  deadline or output budget. Process one fixture at a time, avoid rendering
-  native-text pages, and record peak memory and elapsed time for the selected
-  tool. Before OCR is added, enforce pixel, OCR deadline and concurrency
-  limits at the engine boundary.
+- **Limits** — the 10 MiB upload and 20-page defaults are ceilings. The
+  service also caps extracted UTF-8 text at 64 KiB and the worker deadline
+  at five seconds, both adjustable downward. It uses strict parsing and
+  scoped pypdf stream, page-tree and cross-reference limits. One spawned
+  worker per interpreter uses bounded shared memory for input and output.
+  The parent terminates and joins a timed-out worker. These checks provide
+  no verified process memory ceiling. Arbitrary uploads remain unsupported.
 - **Minimum verification** — compare normalized page text, fields, IDs,
   scope and anchors with independent fixture expectations. Include repeat
   execution, an over-limit byte case rejected before parsing, an invalid
   format case, and a cross-tenant mismatch case. Success requires exact
   fixture output and deterministic rejection without partial output.
 
-Candidate tools for later comparison include pypdf and pdfminer.six for
-native PDF extraction, and Tesseract via a local wrapper and PaddleOCR for
-printed OCR. These are candidates only. Before adding one, verify the pinned
-release on Windows and the CI platform with Python 3.12, including native
-binaries or wheels where applicable. Review dependency and model or language
-data licenses, commercial use and redistribution rights, notices, and
-transitive obligations against the third-party license policy. Compare
-CPU-only latency, peak memory, output quality and operating cost on the
-same synthetic inputs before selecting a tool.
+The native parser is [pypdf 7.4.2](https://pypi.org/project/pypdf/7.4.2/),
+pinned without extras and verified on Windows with Python 3.12.16.
+[BSD-3-Clause](https://raw.githubusercontent.com/py-pdf/pypdf/7.4.2/LICENSE)
+permits commercial use and redistribution subject to its license terms.
+Tesseract and PaddleOCR remain candidates for printed OCR. Before selecting
+an OCR tool, compare CPU latency, memory and fixture accuracy, and verify
+binary, language-data and dependency licensing and Python compatibility.
 
 ### Request and engine deadlines at HTTP integration
 
