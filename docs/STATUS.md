@@ -9,6 +9,7 @@ treating it as current verification.
 - Engineering foundation: Accepted with limitations.
 - Version control and CI: Established.
 - Knowledge foundation main checkpoint: `a903f32728b0548e5b4fb8efc602903f2c1e26d8`.
+- Source discovery main checkpoint: `0d19080bb09d4bcadb3c5191416b024f30cb683b` (PR #6).
 - Historical regression baseline: 404 passing tests.
 - Historical evidence: 20261211T140756Z-3c2a9793.
 - MED-TASK-004.01A-D: Planning and review completed.
@@ -17,12 +18,13 @@ treating it as current verification.
 - MED-TASK-004.01G: Documentation baseline merged through PR #3 (dee1123).
 - MED-TASK-004.02A-E: Security planning and structural traceability verification completed.
 - MED-TASK-004.02F: The previous checkpoint recorded final repository verification and PR acceptance as required.
-- Active development branch: `feat/ai-source-evaluation`.
+- Active development branch: `feat/native-pdf-extraction`.
 - MED-TASK-004.03A through MED-TASK-004.03H: Implemented and verified within the knowledge foundation scope.
 - MED-TASK-004.03I.1: Owner-run full regression verification completed.
 - MED-TASK-004.03I.2: Documentation synchronization completed. The knowledge foundation merged into `main` through PR #5.
 - MED-TASK-004.04A: Final pre-AI engineering readiness review completed and accepted. Local synthetic AI development is approved.
-- MED-TASK-004.04B: Source discovery and evaluation planning in progress on the development branch, pending review.
+- MED-TASK-004.04B: Source discovery and evaluation planning completed and merged in PR #6.
+- MED-TASK-004.05A: Local synthetic native PDF extraction implemented and verified. Developer approved staged verification in MED-TASK-004.05A.1.
 - Real hospital acquisition, external processing of hospital data, and production multi-tenant deployment remain unapproved.
 
 ### Knowledge foundation verification
@@ -60,6 +62,27 @@ See the [quality-gates runbook](runbooks/quality-gates.md) for the
 procedure. The result is an owner-reported regression checkpoint. Coverage,
 dependency audit results, JUnit artifacts and evidence manifests were outside
 this run's recorded evidence.
+
+### Native PDF extraction verification
+
+On Python 3.12.16, `pypdf==7.4.2` imported successfully with no extras.
+The BSD-3-Clause package added no mandatory dependencies on Python 3.12 and
+did not change existing locked versions. Keep its required notices and license
+conditions for redistribution.
+Version 7.4.2 includes the fix for the published
+[pypdf memory-consumption advisory](https://github.com/py-pdf/pypdf/security/advisories/GHSA-rv89-cpj4-746j).
+
+The targeted extraction run passed 19 tests and the ten existing knowledge
+modules passed 378 tests in a separate run. Focused Ruff and MyPy checks
+passed. The lock and installed dependency checks passed. The locked runtime
+OSV audit reported no known vulnerabilities or adverse project statuses in
+17 packages at verification time. The full regression baseline was not rerun.
+
+The synthetic two-page fixture produced the expected text and field anchors.
+See the [evaluation result](evaluation/ai-evaluation-strategy.md#native-pdf-baseline-result)
+and the [extraction boundary](architecture/rag-architecture-strategy.md#first-local-native-pdf-extraction).
+OCR, arbitrary uploads, runtime authorization integration and production
+processing remain deferred.
 
 ### Accepted architecture direction
 
