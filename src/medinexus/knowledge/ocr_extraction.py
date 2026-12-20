@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from datetime import datetime
@@ -190,6 +191,9 @@ def _run_process(
     if system_root:
         env["SystemRoot"] = system_root
         env["PATH"] = os.pathsep.join((str(cwd), str(Path(system_root) / "System32")))
+    creation_flags = 0
+    if sys.platform == "win32":
+        creation_flags = subprocess.CREATE_NO_WINDOW
     try:
         with (
             subprocess.Popen(  # noqa: S603 — absolute trusted executable, fixed arguments
@@ -200,7 +204,7 @@ def _run_process(
                 cwd=cwd,
                 env=env,
                 shell=False,
-                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+                creationflags=creation_flags,
             ) as process,
             ThreadPoolExecutor(max_workers=3) as threads,
         ):

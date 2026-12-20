@@ -265,6 +265,10 @@ def test_process_failures_reap_child_and_discard_partial_output(
     children: list[subprocess.Popen[bytes]] = []
 
     def track(*args: Any, **kwargs: Any) -> subprocess.Popen[bytes]:
+        if sys.platform == "win32":
+            assert kwargs["creationflags"] == subprocess.CREATE_NO_WINDOW
+        else:
+            assert kwargs["creationflags"] == 0
         child = real_popen(*args, **kwargs)
         children.append(child)
         return child
