@@ -193,8 +193,9 @@ identical fixture bytes, settings and engine version must produce the same
 normalized result. These are fixture acceptance criteria, not real-world
 accuracy claims.
 
-The native PDF and limit cases run in the current suite. Add the scan
-and image extraction cases after OCR tool approval. Later evaluation should cover
+The native PDF and limit cases run in the current suite. The standalone PNG
+cases run with the local OCR runtime. The scanned PDF case remains planned.
+Later evaluation should cover
 English and Roman Urdu as required, plus Urdu script as secondary. Include
 unsupported questions, stale knowledge, direct and indirect prompt
 injection, and cross-tenant retrieval, with fixed expected responses,
@@ -217,6 +218,51 @@ latency over 20 calls was 6.004 ms. One traced parser call peaked at 73,204
 bytes of Python allocations. These measurements exclude worker startup and
 do not measure process RSS or establish a hard memory ceiling. The wider OCR
 and chatbot benchmarks remain pending.
+
+#### Standalone PNG OCR result
+
+The opt-in Windows evaluation used Python 3.12.16, Pillow 13.0.0,
+Tesseract 5.5.5 and `tessdata_fast` 4.1.0 English. The test renders fixed
+1,000 × 360 grayscale notices with Pillow's bundled font. Case A is the
+clean OPD notice, B is the Records notice in a second synthetic tenant,
+C rotates A by 3° with bicubic sampling, and D is blank. The reference
+transcripts, field values and logical page 1 anchors are fixed in the test.
+
+| Case | Normalized text by line | CER | WER | Exact fields | Field page anchors | Recognition | End to end |
+|---|---|---:|---:|---:|---:|---:|---:|
+| A | `Clinic: General OPD` · `Day: Monday` · `Hours: 09:00-11:00` | 0% | 0% | 3/3 | 3/3 | 464.1 ms | 491.2 ms |
+| B | `Desk: Records` · `Hours: 10:00-14:00` | 0% | 0% | 2/2 | 2/2 | 369.3 ms | 391.4 ms |
+| C | `Clinic: General OPD` · `Day: Monday` · `Hours: 09:00-1 1:00` | 2% | 28.57% | 2/3 | 3/3 | 491.7 ms | 513.1 ms |
+| D | `no_text`, before process launch | — | — | — | — | — | 0.9 ms |
+
+Character and word error rates use edit distance divided by reference length.
+CER includes line breaks and spaces. WER splits on whitespace. Each successful
+result retained the expected scope, source, document, version, fingerprint and
+page number. Case C's extra space changed the hours field and split one word.
+The fixture reference remains `09:00-11:00`.
+
+The first fresh `--version` process took 84.3 ms with no OS cache purge or
+model load. Recognition timings include a new process, model load and pipe I/O.
+End-to-end timings include authorization, fingerprint verification, image
+preparation and result normalization. These are single observations.
+During closure, a separate fresh Tesseract process recognized case A in
+584.2 ms and reached a peak working set of 31,936,512 bytes (30.46 MiB),
+reported by Windows `GetProcessMemoryInfo`. This measurement includes model
+loading and process I/O, excludes Python memory and image preparation, and used
+the existing OS cache. A cache-cold OCR startup was not measured.
+
+For a local repeat, follow the [Windows provisioning instructions](../architecture/rag-architecture-strategy.md#windows-x64-runtime-provisioning).
+Set `MEDINEXUS_TESSERACT_EXE` and `MEDINEXUS_TESSDATA_DIR` to the absolute
+paths and set `MEDINEXUS_TESSERACT_SHA256` and `MEDINEXUS_TESSDATA_ENG_SHA256`
+to the verified executable and model hashes. In the locked environment run:
+
+```powershell
+uv run --locked --offline --no-sync pytest tests/integration/test_knowledge_png_ocr_engine.py -q -s -p no:cacheprovider
+```
+
+The integration module skips when all four provisioning variables are absent.
+Partial provisioning fails. The deterministic OCR unit suite runs without an
+installed engine and exercises input gates, authorization and child cleanup.
 
 ## Safety and security evaluation
 

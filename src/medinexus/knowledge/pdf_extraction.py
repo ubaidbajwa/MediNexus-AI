@@ -224,7 +224,7 @@ def _spawn_parser(
         process.close()
 
 
-def extract_native_pdf(
+def _validate_extraction_input(
     data: bytes,
     *,
     source: SourceRecord,
@@ -234,14 +234,9 @@ def extract_native_pdf(
     trusted_scope: TenantScope,
     evaluation_time: datetime,
     limits: ResourceLimits,
-    max_output_bytes: int = _MAX_OUTPUT_BYTES,
-    deadline_seconds: float = _MAX_SECONDS,
-) -> PdfExtractionResult | PdfExtractionFailure:
-    """Extract a trusted synthetic fixture under supplied authority and limits.
-
-    Callers supply authoritative records, trusted synthetic bytes, scope, and
-    time. This service does not admit arbitrary uploads or establish trust.
-    """
+    document_format: DocumentFormat,
+) -> DocumentVersion | PdfExtractionFailure:
+    """Apply the shared synthetic input and authorization gates before decoding."""
     failure = PdfExtractionFailure
     if (
         type(data) is not bytes
@@ -249,10 +244,6 @@ def extract_native_pdf(
         or type(document) is not DocumentRecord
         or type(version) is not DocumentVersion
         or type(limits) is not ResourceLimits
-        or type(max_output_bytes) is not int
-        or not 0 < max_output_bytes <= _MAX_OUTPUT_BYTES
-        or type(deadline_seconds) not in (float, int)
-        or not 0 < deadline_seconds <= _MAX_SECONDS
     ):
         return failure.INVALID_INPUT
     try:
@@ -271,7 +262,7 @@ def extract_native_pdf(
         getattr(source, "classification", None) is not DataClassification.SYNTHETIC
         or document.classification is not DataClassification.SYNTHETIC
         or version.classification is not DataClassification.SYNTHETIC
-        or document.document_format is not DocumentFormat.PDF
+        or document.document_format is not document_format
     ):
         return failure.UNSUPPORTED_SOURCE
     if (
@@ -293,6 +284,48 @@ def extract_native_pdf(
         or sha256(data).hexdigest() != fingerprint.sha256
     ):
         return failure.FINGERPRINT_MISMATCH
+    return version
+
+
+def extract_native_pdf(
+    data: bytes,
+    *,
+    source: SourceRecord,
+    authorization: SourceAuthorization | None,
+    document: DocumentRecord,
+    version: DocumentVersion,
+    trusted_scope: TenantScope,
+    evaluation_time: datetime,
+    limits: ResourceLimits,
+    max_output_bytes: int = _MAX_OUTPUT_BYTES,
+    deadline_seconds: float = _MAX_SECONDS,
+) -> PdfExtractionResult | PdfExtractionFailure:
+    """Extract a trusted synthetic fixture under supplied authority and limits.
+
+    Callers supply authoritative records, trusted synthetic bytes, scope, and
+    time. This service does not admit arbitrary uploads or establish trust.
+    """
+    failure = PdfExtractionFailure
+    if (
+        type(max_output_bytes) is not int
+        or not 0 < max_output_bytes <= _MAX_OUTPUT_BYTES
+        or type(deadline_seconds) not in (float, int)
+        or not 0 < deadline_seconds <= _MAX_SECONDS
+    ):
+        return failure.INVALID_INPUT
+    verified = _validate_extraction_input(
+        data,
+        source=source,
+        authorization=authorization,
+        document=document,
+        version=version,
+        trusted_scope=trusted_scope,
+        evaluation_time=evaluation_time,
+        limits=limits,
+        document_format=DocumentFormat.PDF,
+    )
+    if isinstance(verified, PdfExtractionFailure):
+        return verified
     if not data.startswith(b"%PDF-"):
         return failure.MALFORMED_PDF
     parsed = _run_parser(
@@ -313,11 +346,11 @@ def extract_native_pdf(
             if separator and name in _FIELD_NAMES and value:
                 fields.append(AdministrativeField(name, value, page.page_number))
     return PdfExtractionResult(
-        document.source_id,
-        document.document_id,
-        version.version_id,
-        scope,
-        fingerprint,
+        verified.source_id,
+        verified.document_id,
+        verified.version_id,
+        verified.scope,
+        verified.content_fingerprint,
         pages,
         tuple(fields),
     )
