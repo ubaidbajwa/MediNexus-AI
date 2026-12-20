@@ -18,13 +18,15 @@ treating it as current verification.
 - MED-TASK-004.01G: Documentation baseline merged through PR #3 (dee1123).
 - MED-TASK-004.02A-E: Security planning and structural traceability verification completed.
 - MED-TASK-004.02F: The previous checkpoint recorded final repository verification and PR acceptance as required.
-- Active development branch: `feat/native-pdf-extraction`.
+- Native PDF extraction main checkpoint: `209ba21cc22f1894a93dc94efc5ad325a36a6b3f` (PR #7).
+- Active development branch: `feat/scanned-document-ocr`.
 - MED-TASK-004.03A through MED-TASK-004.03H: Implemented and verified within the knowledge foundation scope.
 - MED-TASK-004.03I.1: Owner-run full regression verification completed.
 - MED-TASK-004.03I.2: Documentation synchronization completed. The knowledge foundation merged into `main` through PR #5.
 - MED-TASK-004.04A: Final pre-AI engineering readiness review completed and accepted. Local synthetic AI development is approved.
 - MED-TASK-004.04B: Source discovery and evaluation planning completed and merged in PR #6.
 - MED-TASK-004.05A: Local synthetic native PDF extraction implemented and verified. Developer approved staged verification in MED-TASK-004.05A.1.
+- MED-TASK-004.05B.2: Local English OCR for trusted synthetic standalone PNGs received conditional developer acceptance. Commit and PR approval are pending.
 - Real hospital acquisition, external processing of hospital data, and production multi-tenant deployment remain unapproved.
 
 ### Knowledge foundation verification
@@ -81,8 +83,24 @@ OSV audit reported no known vulnerabilities or adverse project statuses in
 The synthetic two-page fixture produced the expected text and field anchors.
 See the [evaluation result](evaluation/ai-evaluation-strategy.md#native-pdf-baseline-result)
 and the [extraction boundary](architecture/rag-architecture-strategy.md#first-local-native-pdf-extraction).
-OCR, arbitrary uploads, runtime authorization integration and production
-processing remain deferred.
+Scanned PDF OCR, arbitrary uploads, runtime authorization integration and
+production processing remain deferred.
+
+### Standalone PNG OCR verification
+
+The final local Windows regression run passed 822 tests in 237.42 seconds,
+with zero failures, errors or skips. It included 16 OCR unit tests, five
+live-engine tests with the verified runtime, and 19 native PDF tests. Ruff,
+MyPy, lock and installed dependency checks passed. The locked runtime OSV
+audit reported no known vulnerabilities or adverse project statuses in 18
+Python packages. The historical 782-test checkpoint above is separate.
+
+Both clean notices matched their transcripts and field values. The 3°
+fixture preserved page anchors but misread the hours field. See the
+[fixture results](evaluation/ai-evaluation-strategy.md#standalone-png-ocr-result)
+and [runtime provisioning](architecture/rag-architecture-strategy.md#windows-x64-runtime-provisioning).
+The OCR slice covers trusted synthetic PNGs and English text. Hard process
+memory limits and production ingestion controls remain unverified.
 
 ### Accepted architecture direction
 
