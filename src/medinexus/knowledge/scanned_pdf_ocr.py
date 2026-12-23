@@ -174,7 +174,9 @@ def _rasterize(
                 stderr=subprocess.DEVNULL,
                 shell=False,
                 creationflags=(
-                    subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+                    getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                    if sys.platform == "win32"
+                    else 0
                 ),
             )
         except OSError:
