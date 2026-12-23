@@ -19,7 +19,8 @@ treating it as current verification.
 - MED-TASK-004.02A-E: Security planning and structural traceability verification completed.
 - MED-TASK-004.02F: The previous checkpoint recorded final repository verification and PR acceptance as required.
 - Native PDF extraction main checkpoint: `209ba21cc22f1894a93dc94efc5ad325a36a6b3f` (PR #7).
-- Active development branch: `feat/scanned-document-ocr`.
+- Active development branch: `feat/scanned-pdf-ocr`.
+- MED-TASK-004.05B.3 rasterizer discovery: local Poppler `pdftoppm` 26.11.0 passed a synthetic one-page render check. Executable and selected DLL Authenticode signatures were valid. Adapter integration, bounded limits, artifact receipt and scanned-PDF OCR tests remain pending.
 - MED-TASK-004.03A through MED-TASK-004.03H: Implemented and verified within the knowledge foundation scope.
 - MED-TASK-004.03I.1: Owner-run full regression verification completed.
 - MED-TASK-004.03I.2: Documentation synchronization completed. The knowledge foundation merged into `main` through PR #5.
