@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -10,7 +11,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from hashlib import file_digest
+from math import isqrt
 from pathlib import Path
+from stat import S_ISREG
 from time import monotonic, sleep
 from uuid import UUID
 
@@ -22,9 +25,10 @@ from medinexus.knowledge.documents import (
 )
 from medinexus.knowledge.identity import TenantScope
 from medinexus.knowledge.ocr_extraction import (
-    _MAX_OUTPUT_BYTES as _OCR_MAX_OUTPUT_BYTES,
-)
-from medinexus.knowledge.ocr_extraction import (
+    _FIELDS,
+    _MAX_DIMENSION,
+    _MAX_OUTPUT_BYTES,
+    _MAX_PIXELS,
     _OCR_SLOT,
     OcrFailure,
     TesseractRuntime,
@@ -43,11 +47,13 @@ from medinexus.knowledge.pdf_extraction import (
 from medinexus.knowledge.permissions import SourceAuthorization
 from medinexus.knowledge.sources import SourceRecord
 
-_MAX_OUTPUT_BYTES = 64 * 1024
 _MAX_SECONDS = 30.0
 _RASTERIZER_SIZE_LIMIT = 16 * 1024 * 1024
 _MAX_RASTER_OUTPUT_BYTES = 16 * 1024 * 1024
-_RASTER_DPI = 200
+_RASTER_POLL_SECONDS = 0.02
+_RASTER_REAP_SECONDS = 1.0
+_CLOCK_TIME = r"(?:[01][0-9]|2[0-3]):[0-5][0-9]"
+_HOURS_RANGE = re.compile(rf"({_CLOCK_TIME})[ \t]*-[ \t]*({_CLOCK_TIME})")
 
 
 class ScannedPdfOcrFailure(StrEnum):
@@ -110,7 +116,9 @@ def _runtime_path(runtime: PdfRasterizerRuntime) -> Path | None:
         executable = runtime.executable.resolve(strict=True)
         if executable.name.casefold() != "pdftoppm.exe":
             return None
-        if not 0 < executable.stat().st_size <= _RASTERIZER_SIZE_LIMIT:
+        if not executable.is_file() or not (
+            0 < executable.stat().st_size <= _RASTERIZER_SIZE_LIMIT
+        ):
             return None
         with executable.open("rb") as stream:
             if file_digest(stream, "sha256").hexdigest() != runtime.executable_sha256:
@@ -143,23 +151,28 @@ def _rasterize(
     executable: Path,
     *,
     max_pages: int,
+    max_pixels: int,
     max_output_bytes: int,
     deadline: float,
 ) -> tuple[bytes, ...] | ScannedPdfOcrFailure:
     if monotonic() >= deadline:
         return ScannedPdfOcrFailure.RASTERIZER_TIMEOUT
+    # Bound the longest side so any aspect ratio fits the pixel budget.
+    max_side = min(_MAX_DIMENSION, isqrt(max_pixels))
     with tempfile.TemporaryDirectory(prefix="medinexus-pdf-ocr-") as directory:
         root = Path(directory)
         input_path = root / "input.pdf"
         prefix = root / "page"
+        input_path.write_bytes(data)
+        if monotonic() >= deadline:
+            return ScannedPdfOcrFailure.RASTERIZER_TIMEOUT
         try:
-            input_path.write_bytes(data)
             process = subprocess.Popen(  # noqa: S603 - absolute trusted executable, fixed arguments
                 (
                     str(executable),
                     "-png",
-                    "-r",
-                    str(_RASTER_DPI),
+                    "-scale-to",
+                    str(max_side),
                     "-f",
                     "1",
                     "-l",
@@ -183,40 +196,54 @@ def _rasterize(
             return ScannedPdfOcrFailure.RASTERIZER_UNAVAILABLE
 
         try:
-            while process.poll() is None:
-                files = tuple(root.glob("page-*.png"))
-                try:
-                    output_size = sum(path.stat().st_size for path in files)
-                except OSError:
-                    output_size = max_output_bytes + 1
-                if output_size > max_output_bytes:
-                    process.kill()
-                    process.wait()
-                    return ScannedPdfOcrFailure.RASTERIZER_OUTPUT_LIMIT
+            while True:
                 if monotonic() >= deadline:
-                    process.kill()
-                    process.wait()
                     return ScannedPdfOcrFailure.RASTERIZER_TIMEOUT
-                sleep(0.02)
-            if process.returncode != 0:
+                returncode = process.poll()
+                files = tuple(root.glob("page-*.png"))
+                if len(files) > max_pages:
+                    return ScannedPdfOcrFailure.PAGE_LIMIT
+                output_size = 0
+                for path in files:
+                    info = path.lstat()
+                    if not S_ISREG(info.st_mode):
+                        return ScannedPdfOcrFailure.RASTERIZER_FAILED
+                    output_size += info.st_size
+                if output_size > max_output_bytes:
+                    return ScannedPdfOcrFailure.RASTERIZER_OUTPUT_LIMIT
+                if returncode is not None:
+                    break
+                sleep(min(_RASTER_POLL_SECONDS, max(0.0, deadline - monotonic())))
+            if returncode or not files:
                 return ScannedPdfOcrFailure.RASTERIZER_FAILED
-            files = tuple(
-                sorted(
-                    root.glob("page-*.png"),
-                    key=lambda path: int(path.stem.rsplit("-", 1)[1]),
-                )
-            )
-            if not files:
+            numbered_paths: dict[int, Path] = {}
+            for path in files:
+                suffix = path.stem.removeprefix("page-")
+                if not (
+                    0 < len(suffix) <= 3 and suffix.isascii() and suffix.isdecimal()
+                ):
+                    return ScannedPdfOcrFailure.RASTERIZER_FAILED
+                numbered_paths[int(suffix)] = path
+            if numbered_paths.keys() != set(range(1, len(files) + 1)):
                 return ScannedPdfOcrFailure.RASTERIZER_FAILED
-            if len(files) > max_pages:
-                return ScannedPdfOcrFailure.PAGE_LIMIT
-            if sum(path.stat().st_size for path in files) > max_output_bytes:
-                return ScannedPdfOcrFailure.RASTERIZER_OUTPUT_LIMIT
-            return tuple(path.read_bytes() for path in files)
+            pages = []
+            remaining = max_output_bytes
+            for number in range(1, len(files) + 1):
+                with numbered_paths[number].open("rb") as stream:
+                    page = stream.read(remaining + 1)
+                if not page:
+                    return ScannedPdfOcrFailure.RASTERIZER_FAILED
+                if len(page) > remaining:
+                    return ScannedPdfOcrFailure.RASTERIZER_OUTPUT_LIMIT
+                pages.append(page)
+                remaining -= len(page)
+            if monotonic() >= deadline:
+                return ScannedPdfOcrFailure.RASTERIZER_TIMEOUT
+            return tuple(pages)
         finally:
             if process.poll() is None:
                 process.kill()
-                process.wait()
+                process.wait(timeout=_RASTER_REAP_SECONDS)
 
 
 def _ocr_failure(value: OcrFailure) -> ScannedPdfOcrFailure:
@@ -229,6 +256,14 @@ def _ocr_failure(value: OcrFailure) -> ScannedPdfOcrFailure:
         OcrFailure.NO_TEXT: ScannedPdfOcrFailure.NO_TEXT,
     }
     return mapping.get(value, ScannedPdfOcrFailure.OCR_FAILED)
+
+
+def _canonical_field_value(name: str, value: str) -> str:
+    """Remove OCR spacing around the dash of a complete 24-hour range."""
+    if name == "hours" and (match := _HOURS_RANGE.fullmatch(value)):
+        start, end = match.groups()
+        return f"{start}-{end}"
+    return value
 
 
 def extract_scanned_pdf_ocr(
@@ -248,12 +283,18 @@ def extract_scanned_pdf_ocr(
 ) -> ScannedPdfOcrResult | ScannedPdfOcrFailure:
     """Extract trusted synthetic scanned PDF pages through bounded local OCR."""
     if (
-        type(max_output_bytes) is not int
+        type(limits) is not ResourceLimits
+        or type(ocr_runtime) is not TesseractRuntime
+        or type(max_output_bytes) is not int
         or not 0 < max_output_bytes <= _MAX_OUTPUT_BYTES
         or type(deadline_seconds) not in (int, float)
         or not 0 < deadline_seconds <= _MAX_SECONDS
     ):
         return ScannedPdfOcrFailure.INVALID_INPUT
+    deadline = monotonic() + min(deadline_seconds, limits.request_timeout_seconds)
+    native_budget = min(deadline - monotonic(), _PDF_MAX_SECONDS)
+    if native_budget <= 0:
+        return ScannedPdfOcrFailure.WORKER_TIMEOUT
     native = extract_native_pdf(
         data,
         source=source,
@@ -264,12 +305,10 @@ def extract_scanned_pdf_ocr(
         evaluation_time=evaluation_time,
         limits=limits,
         max_output_bytes=max_output_bytes,
-        deadline_seconds=min(
-            float(deadline_seconds),
-            limits.request_timeout_seconds,
-            _PDF_MAX_SECONDS,
-        ),
+        deadline_seconds=native_budget,
     )
+    if monotonic() >= deadline:
+        return ScannedPdfOcrFailure.WORKER_TIMEOUT
     if isinstance(native, PdfExtractionResult):
         return ScannedPdfOcrFailure.NATIVE_TEXT_PRESENT
     if native is not PdfExtractionFailure.OCR_REQUIRED:
@@ -281,36 +320,47 @@ def extract_scanned_pdf_ocr(
     if _runtime_paths(ocr_runtime) is None:
         return ScannedPdfOcrFailure.OCR_RUNTIME_UNAVAILABLE
 
-    deadline = monotonic() + min(
-        float(deadline_seconds), limits.request_timeout_seconds
-    )
-    pages_png = _rasterize(
-        data,
-        rasterizer_path,
-        max_pages=limits.max_pdf_pages,
-        max_output_bytes=_MAX_RASTER_OUTPUT_BYTES,
-        deadline=deadline,
-    )
-    if isinstance(pages_png, ScannedPdfOcrFailure):
-        return pages_png
-
     if not _OCR_SLOT.acquire(blocking=False):
         return ScannedPdfOcrFailure.OCR_BUSY
     try:
+        max_pixels = min(limits.max_image_pixels, _MAX_PIXELS)
+        try:
+            pages_png = _rasterize(
+                data,
+                rasterizer_path,
+                max_pages=limits.max_pdf_pages,
+                max_pixels=max_pixels,
+                max_output_bytes=_MAX_RASTER_OUTPUT_BYTES,
+                deadline=deadline,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return ScannedPdfOcrFailure.RASTERIZER_FAILED
+        if isinstance(pages_png, ScannedPdfOcrFailure):
+            return pages_png
+
+        ocr_deadline = min(deadline, monotonic() + limits.ocr_timeout_seconds)
+        remaining = max_output_bytes
         pages: list[ExtractedPage] = []
         fields: list[AdministrativeField] = []
         for page_number, raw_png in enumerate(pages_png, 1):
-            prepared = _prepare_png(raw_png, limits.max_image_pixels)
+            if monotonic() >= ocr_deadline:
+                return ScannedPdfOcrFailure.OCR_TIMEOUT
+            if remaining == 0:
+                return ScannedPdfOcrFailure.OCR_OUTPUT_LIMIT
+            prepared = _prepare_png(raw_png, max_pixels)
             if isinstance(prepared, OcrFailure):
                 return _ocr_failure(prepared)
             extracted = _recognize(
                 ocr_runtime,
                 prepared,
-                deadline,
-                min(max_output_bytes, _OCR_MAX_OUTPUT_BYTES),
+                ocr_deadline,
+                remaining,
             )
             if isinstance(extracted, OcrFailure):
                 return _ocr_failure(extracted)
+            remaining -= len(extracted)
+            if remaining < 0:
+                return ScannedPdfOcrFailure.OCR_OUTPUT_LIMIT
             try:
                 lines = tuple(
                     line
@@ -325,8 +375,14 @@ def extract_scanned_pdf_ocr(
             for line in lines:
                 label, separator, raw_value = line.partition(":")
                 name, value = label.strip().lower(), raw_value.strip()
-                if separator and name in {"clinic", "day", "desk", "hours"} and value:
-                    fields.append(AdministrativeField(name, value, page_number))
+                if separator and name in _FIELDS and value:
+                    fields.append(
+                        AdministrativeField(
+                            name, _canonical_field_value(name, value), page_number
+                        )
+                    )
+        if monotonic() >= ocr_deadline:
+            return ScannedPdfOcrFailure.OCR_TIMEOUT
     finally:
         _OCR_SLOT.release()
 

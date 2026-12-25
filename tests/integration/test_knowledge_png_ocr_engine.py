@@ -1,4 +1,4 @@
-"""Opt-in English OCR evaluation with locally provisioned Tesseract and tessdata."""
+"""Opt-in English OCR evaluation with locally provisioned engines and tessdata."""
 
 from __future__ import annotations
 
@@ -29,8 +29,14 @@ from medinexus.knowledge.enums import (
 )
 from medinexus.knowledge.freshness import SourceFreshnessPolicy
 from medinexus.knowledge.identity import TenantScope
-from medinexus.knowledge.pdf_extraction import AdministrativeField
+from medinexus.knowledge.pdf_extraction import AdministrativeField, ExtractedPage
 from medinexus.knowledge.permissions import SourceAuthorization
+from medinexus.knowledge.scanned_pdf_ocr import (
+    PdfRasterizerRuntime,
+    ScannedPdfOcrFailure,
+    ScannedPdfOcrResult,
+    extract_scanned_pdf_ocr,
+)
 from medinexus.knowledge.sources import SourceRecord
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
@@ -60,6 +66,17 @@ def runtime() -> ocr.TesseractRuntime:
     return ocr.TesseractRuntime(
         Path(executable), Path(tessdata), executable_sha, model_sha
     )
+
+
+@pytest.fixture(scope="module")
+def rasterizer() -> PdfRasterizerRuntime:
+    executable = os.getenv("MEDINEXUS_PDFTOPPM_EXE", "")
+    digest = os.getenv("MEDINEXUS_PDFTOPPM_SHA256", "")
+    if not executable and not digest:
+        pytest.skip("Set MEDINEXUS_PDFTOPPM_EXE and MEDINEXUS_PDFTOPPM_SHA256.")
+    if not executable or not digest:
+        pytest.fail("Set both Poppler provisioning variables.", pytrace=False)
+    return PdfRasterizerRuntime(Path(executable), digest)
 
 
 def _render(label: str) -> bytes:
@@ -118,31 +135,9 @@ def test_engine_startup(runtime: ocr.TesseractRuntime) -> None:
     )
 
 
-@pytest.mark.parametrize(
-    ("label", "expected_text", "expected_fields"),
-    [
-        ("A", OPD_TEXT, OPD_FIELDS),
-        (
-            "B",
-            "Desk: Records\nHours: 10:00-14:00",
-            (
-                AdministrativeField("desk", "Records", 1),
-                AdministrativeField("hours", "10:00-14:00", 1),
-            ),
-        ),
-        ("C", OPD_TEXT, OPD_FIELDS),
-        ("D", "", ()),
-    ],
-)
-def test_synthetic_engine_evaluation(
-    label: str,
-    expected_text: str,
-    expected_fields: tuple[AdministrativeField, ...],
-    runtime: ocr.TesseractRuntime,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    data = _render(label)
-    offset = 200 if label == "B" else 100
+def _evaluation_records(
+    data: bytes, document_format: DocumentFormat, offset: int
+) -> tuple[SourceRecord, SourceAuthorization, DocumentRecord, DocumentVersion]:
     scope = TenantScope(tenant_id=UUID(int=offset), facility_id=UUID(int=offset + 1))
     source = SourceRecord(
         source_id=UUID(int=offset + 2),
@@ -171,7 +166,7 @@ def test_synthetic_engine_evaluation(
         source_id=source.source_id,
         scope=scope,
         title="Synthetic evaluation notice",
-        document_format=DocumentFormat.IMAGE,
+        document_format=document_format,
         classification=DataClassification.SYNTHETIC,
     )
     fingerprint = ContentFingerprint(
@@ -187,6 +182,38 @@ def test_synthetic_engine_evaluation(
         content_fingerprint=fingerprint,
         acquired_at=NOW,
     )
+    return source, grant, document, version
+
+
+@pytest.mark.parametrize(
+    ("label", "expected_text", "expected_fields"),
+    [
+        ("A", OPD_TEXT, OPD_FIELDS),
+        (
+            "B",
+            "Desk: Records\nHours: 10:00-14:00",
+            (
+                AdministrativeField("desk", "Records", 1),
+                AdministrativeField("hours", "10:00-14:00", 1),
+            ),
+        ),
+        ("C", OPD_TEXT, OPD_FIELDS),
+        ("D", "", ()),
+    ],
+)
+def test_synthetic_engine_evaluation(
+    label: str,
+    expected_text: str,
+    expected_fields: tuple[AdministrativeField, ...],
+    runtime: ocr.TesseractRuntime,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    data = _render(label)
+    source, grant, document, version = _evaluation_records(
+        data, DocumentFormat.IMAGE, 200 if label == "B" else 100
+    )
+    scope = source.scope
+    fingerprint = version.content_fingerprint
     recognize = ocr._run_process
     elapsed: list[float] = []
 
@@ -255,3 +282,57 @@ def test_synthetic_engine_evaluation(
     if label in {"A", "B"}:
         assert actual == expected_text
         assert result.fields == expected_fields
+
+
+def test_synthetic_scanned_pdf_engine_evaluation(
+    rasterizer: PdfRasterizerRuntime,
+    runtime: ocr.TesseractRuntime,
+) -> None:
+    with Image.new("L", (1000, 360), 255) as image, BytesIO() as output:
+        draw = ImageDraw.Draw(image)
+        font = ImageFont.load_default(size=52)
+        draw.text((75, 55), "Desk: Reception", font=font, fill=0)
+        draw.text((75, 137), "Hours: 08:00-12:00", font=font, fill=0)
+        image.save(
+            output,
+            format="PDF",
+            resolution=150,
+            creationDate=NOW.utctimetuple(),
+            modDate=NOW.utctimetuple(),
+        )
+        data = output.getvalue()
+    source, grant, document, version = _evaluation_records(
+        data, DocumentFormat.PDF, 300
+    )
+
+    def extract(scope: TenantScope) -> ScannedPdfOcrResult | ScannedPdfOcrFailure:
+        return extract_scanned_pdf_ocr(
+            data,
+            source=source,
+            authorization=grant,
+            document=document,
+            version=version,
+            trusted_scope=scope,
+            evaluation_time=NOW,
+            limits=ResourceLimits(),
+            rasterizer=rasterizer,
+            ocr_runtime=runtime,
+        )
+
+    result = extract(source.scope)
+    assert result == ScannedPdfOcrResult(
+        source_id=source.source_id,
+        document_id=document.document_id,
+        version_id=version.version_id,
+        scope=source.scope,
+        content_fingerprint=version.content_fingerprint,
+        # Preserve the pinned engines' transcript separately from the hours field.
+        pages=(ExtractedPage(1, "Desk: Reception\nHours: 08:00- 12:00"),),
+        fields=(
+            AdministrativeField("desk", "Reception", 1),
+            AdministrativeField("hours", "08:00-12:00", 1),
+        ),
+    )
+    assert extract(source.scope) == result
+    other_scope = TenantScope(tenant_id=UUID(int=400), facility_id=UUID(int=401))
+    assert extract(other_scope) is ScannedPdfOcrFailure.RECORD_MISMATCH
