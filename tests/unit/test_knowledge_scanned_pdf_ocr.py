@@ -164,6 +164,83 @@ def test_canonical_field_value(name: str, value: str, expected: str) -> None:
     assert scanned._canonical_field_value(name, value) == expected
 
 
+def test_urdu_fields_use_localized_labels_and_keep_page_anchors() -> None:
+    lines = (
+        "کلینک: عمومی",
+        "دن: پیر",
+        "ڈیسک: استقبال",
+        "اوقات: 08:00 - 12:00",
+        "نامعلوم: کوئی قدر",
+        "دن:",
+        "Desk: Reception",
+    )
+    assert [
+        (field.name, field.value, field.page_number)
+        for field in scanned._page_fields(lines, 3, urdu=True)
+    ] == [
+        ("clinic", "عمومی", 3),
+        ("day", "پیر", 3),
+        ("desk", "استقبال", 3),
+        ("hours", "08:00-12:00", 3),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("responses", "budget", "expected"),
+    [
+        ((b"Desk: Reception",), 100, "Desk: Reception"),
+        ((b"noise", b"Desk: Reception", b""), 100, "Desk: Reception"),
+        (
+            (b"noise", b"Desk: Reception", b"Desk: Records"),
+            100,
+            ScannedPdfOcrFailure.OCR_FAILED,
+        ),
+        ((b"noise", b"", b""), 100, "noise"),
+        ((b"noise", b"Desk: Reception"), 20, ScannedPdfOcrFailure.OCR_OUTPUT_LIMIT),
+    ],
+)
+def test_page_orientation_recovery(
+    monkeypatch: pytest.MonkeyPatch,
+    responses: tuple[bytes, ...],
+    budget: int,
+    expected: str | ScannedPdfOcrFailure,
+) -> None:
+    responses_iter = iter(responses)
+    attempts: list[tuple[bytes, float, int]] = []
+
+    def recognize(
+        runtime: TesseractRuntime, png: bytes, deadline: float, remaining: int
+    ) -> bytes:
+        attempts.append((png, deadline, remaining))
+        return next(responses_iter)
+
+    monkeypatch.setattr(scanned, "_recognize", recognize)
+    monkeypatch.setattr(
+        scanned, "_rotate_prepared_png", lambda png, turn: bytes([turn])
+    )
+    monkeypatch.setattr(scanned, "monotonic", lambda: 0.0)
+    result = scanned._recognize_page(RUNTIME, b"upright", 2, 10.0, budget)
+    assert [attempt[0] for attempt in attempts] == [
+        b"upright",
+        bytes([Image.Transpose.ROTATE_90]),
+        bytes([Image.Transpose.ROTATE_270]),
+    ][: len(responses)]
+    assert [attempt[1] for attempt in attempts] == [10.0] * len(responses)
+    assert [attempt[2] for attempt in attempts] == [
+        budget - sum(map(len, responses[:index])) for index in range(len(responses))
+    ]
+    if isinstance(expected, ScannedPdfOcrFailure):
+        assert result is expected
+    else:
+        assert isinstance(result, tuple)
+        page, fields, remaining = result
+        assert (page.text, page.page_number) == (expected, 2)
+        assert [field.page_number for field in fields] == (
+            [2] if ":" in expected else []
+        )
+        assert remaining == budget - sum(map(len, responses))
+
+
 @pytest.mark.parametrize("output_limit", [100, 42])
 def test_scanned_pdf_reuses_ocr_and_preserves_page_provenance(
     case: tuple[

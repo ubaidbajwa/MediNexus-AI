@@ -78,6 +78,16 @@ class TesseractRuntime:
 
 
 @dataclass(frozen=True, slots=True)
+class UrduTesseractRuntime:
+    """Verified local runtime for explicitly selected Urdu scanned PDF OCR."""
+
+    executable: Path
+    tessdata_dir: Path
+    executable_sha256: str
+    urdu_model_sha256: str
+
+
+@dataclass(frozen=True, slots=True)
 class PngOcrResult:
     source_id: UUID
     document_id: UUID
@@ -145,7 +155,9 @@ def _prepare_png(data: bytes, max_pixels: int) -> bytes | OcrFailure:
         return OcrFailure.INVALID_PNG
 
 
-def _runtime_paths(runtime: TesseractRuntime) -> tuple[Path, Path] | None:
+def _runtime_paths(
+    runtime: TesseractRuntime | UrduTesseractRuntime,
+) -> tuple[Path, Path] | None:
     if not runtime.executable.is_absolute() or not runtime.tessdata_dir.is_absolute():
         return None
     try:
@@ -153,13 +165,13 @@ def _runtime_paths(runtime: TesseractRuntime) -> tuple[Path, Path] | None:
         tessdata = runtime.tessdata_dir.resolve(strict=True)
         if executable.name.casefold() not in {"tesseract", "tesseract.exe"}:
             return None
+        if isinstance(runtime, UrduTesseractRuntime):
+            model, model_sha256 = "urd.traineddata", runtime.urdu_model_sha256
+        else:
+            model, model_sha256 = "eng.traineddata", runtime.english_model_sha256
         for path, expected, ceiling in (
             (executable, runtime.executable_sha256, 16 * 1024 * 1024),
-            (
-                tessdata / "eng.traineddata",
-                runtime.english_model_sha256,
-                8 * 1024 * 1024,
-            ),
+            (tessdata / model, model_sha256, 8 * 1024 * 1024),
         ):
             if not path.is_file() or not 0 < path.stat().st_size <= ceiling:
                 return None
@@ -254,7 +266,10 @@ def _run_process(
 
 
 def _recognize(
-    runtime: TesseractRuntime, png: bytes, deadline: float, max_output_bytes: int
+    runtime: TesseractRuntime | UrduTesseractRuntime,
+    png: bytes,
+    deadline: float,
+    max_output_bytes: int,
 ) -> bytes | OcrFailure:
     paths = _runtime_paths(runtime)
     if paths is None:
@@ -268,7 +283,7 @@ def _recognize(
             "--tessdata-dir",
             str(tessdata),
             "-l",
-            "eng",
+            "urd" if isinstance(runtime, UrduTesseractRuntime) else "eng",
             "--oem",
             "1",
             "--psm",
