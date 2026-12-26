@@ -315,6 +315,95 @@ def test_uploaded_hospital_faqs_are_indexed_and_scoped(
     )
 
 
+def test_admin_hospital_list_tracks_document_replacement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "admin-hospitals.sqlite3"
+    monkeypatch.setattr(visitor_demo, "_INDEX", HospitalIndex(database))
+    credentials = ("demo-admin", "synthetic-admin-test-value")
+    monkeypatch.setenv("MEDINEXUS_DEMO_ADMIN_PASSWORD", credentials[1])
+    asyncio.run(_exercise_admin_hospital_list(database, monkeypatch, credentials))
+
+
+async def _exercise_admin_hospital_list(
+    database: Path, monkeypatch: pytest.MonkeyPatch, credentials: tuple[str, str]
+) -> None:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://localhost:8765",
+        trust_env=False,
+    ) as client:
+        assert (await client.get("/onboarding")).status_code == 401
+        empty = await client.get("/onboarding", auth=credentials)
+        assert empty.status_code == 200
+        assert empty.headers["cache-control"] == "no-store"
+        assert empty.json() == {"hospitals": []}
+
+        expected = {}
+        headers = {"Content-Type": "text/plain"}
+        for slug, origin, document in (
+            ("maple", "http://127.0.0.1:8765", b"Help desk: Use the east lobby."),
+            ("cedar", "http://localhost:8765", b"Help desk: Use the main door."),
+        ):
+            title = f"{slug.title()} Visitor Notice"
+            result = await client.post(
+                f"/onboarding/{slug}",
+                params={
+                    "hospital_name": slug,
+                    "document_title": title,
+                    "origin": origin,
+                },
+                headers=headers,
+                content=document,
+                auth=credentials,
+            )
+            assert result.status_code == 201, result.text
+            expected[slug] = {
+                "slug": slug,
+                "document_title": title,
+                "widget_url": f"http://127.0.0.1:8765/hospitals/{slug}/widget",
+                "preview_url": f"{origin}/preview/{slug}",
+                "allowed_origin": origin,
+                "document_sha256": sha256(document).hexdigest(),
+            }
+        before = await client.get("/onboarding", auth=credentials)
+        assert before.status_code == 200
+        assert before.json() == {"hospitals": [expected["cedar"], expected["maple"]]}
+        assert (await client.get("/onboarding")).status_code == 401
+
+        revised_title = "Cedar Revised Notice"
+        rejected = await client.put(
+            "/onboarding/cedar",
+            params={"document_title": revised_title},
+            headers=headers,
+            content=b"No labelled evidence.",
+            auth=credentials,
+        )
+        assert rejected.status_code == 422, rejected.text
+        retained = await client.get("/onboarding", auth=credentials)
+        assert retained.status_code == 200
+        assert retained.json() == before.json()
+
+        revised_document = b"Help desk: Use the west entrance."
+        replaced = await client.put(
+            "/onboarding/cedar",
+            params={"document_title": revised_title},
+            headers=headers,
+            content=revised_document,
+            auth=credentials,
+        )
+        assert replaced.status_code == 200, replaced.text
+        expected["cedar"].update(
+            document_title=revised_title,
+            document_sha256=sha256(revised_document).hexdigest(),
+        )
+        monkeypatch.setattr(visitor_demo, "_INDEX", HospitalIndex(database))
+        reopened = await client.get("/onboarding", auth=credentials)
+        assert reopened.status_code == 200
+        assert reopened.headers["cache-control"] == "no-store"
+        assert reopened.json() == {"hospitals": [expected["cedar"], expected["maple"]]}
+
+
 @pytest.mark.skipif(
     visitor_demo._EMBEDDINGS is None, reason="Verified local E5 artifacts are opt-in."
 )

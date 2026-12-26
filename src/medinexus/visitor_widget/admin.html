@@ -2,50 +2,129 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hospital onboarding</title>
+<title>Hospital onboarding · MediNexus</title>
 <style>
+  :root {
+    color-scheme: light;
+    --ink: #172d28;
+    --muted: #4d625c;
+    --accent: #14604f;
+    --border: #c6d7d0;
+    --surface: #fff;
+  }
   * { box-sizing: border-box; }
-  body { background: #eef3f2; color: #17302e; font: 16px/1.5 system-ui, sans-serif;
-    margin: 0; padding: 2rem 1rem; }
-  main { max-width: 39rem; margin: auto; padding: 1.5rem; background: white;
-    border: 1px solid #b9d6ce; border-radius: 1.25rem; }
-  h1 { margin: 0; font-size: 1.55rem; }
-  form, label { display: grid; gap: .45rem; }
-  [hidden] { display: none; }
-  form { gap: .85rem; }
-  input, select, button { font: inherit; padding: .5rem; border: 1px solid #64847e;
-    border-radius: .45rem; max-width: 100%; }
-  button { justify-self: start; border: 0; color: white; background: #086354; }
-  pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #e8f5f0; padding: .75rem; }
+  [hidden] { display: none !important; }
+  body {
+    background: #f0f5f2;
+    color: var(--ink);
+    font: 1rem/1.55 system-ui, sans-serif;
+    margin: 0;
+  }
+  header { background: #123f36; color: #fff; }
+  header div, main {
+    width: min(100% - 2rem, 68rem);
+    margin-inline: auto;
+  }
+  header div { padding-block: 1rem; }
+  header p { margin: 0; color: #d3ece4; font-size: .89rem; }
+  main { padding-block: clamp(1.5rem, 4vw, 3.25rem); }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: clamp(1.9rem, 4vw, 2.65rem); letter-spacing: -.035em; line-height: 1.15; }
+  h2 { font-size: 1.2rem; letter-spacing: -.015em; }
+  .intro { margin-top: .6rem; max-width: 42rem; color: var(--muted); }
+  .workspace { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr);
+    gap: 1rem; margin-top: 1.5rem; align-items: start; }
+  .panel { background: var(--surface); border: 1px solid var(--border);
+    border-radius: 1rem; padding: clamp(1rem, 3vw, 1.5rem); }
+  .panel p + p { margin-top: .55rem; }
+  fieldset { border: 0; min-inline-size: 0; padding: 0; margin: 0; }
+  .upload-fields, .fields { display: grid; gap: .9rem; }
+  .field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+  label { display: grid; gap: .3rem; font-size: .92rem; font-weight: 650; }
+  input, select, button, textarea { font: inherit; }
+  input, select, textarea { width: 100%; padding: .55rem .65rem; border: 1px solid #78968a;
+    border-radius: .45rem; background: #fff; color: var(--ink); }
+  textarea { min-height: 6rem; resize: vertical; font-family: ui-monospace, monospace;
+    font-size: .86rem; background: #f5faf7; }
+  button, .button { display: inline-flex; align-items: center; justify-content: center;
+    padding: .55rem .85rem; border: 1px solid var(--accent); border-radius: .45rem;
+    color: #fff; background: var(--accent); font-weight: 650; text-decoration: none; cursor: pointer; }
+  button.secondary { background: #fff; color: var(--accent); }
+  button:disabled { opacity: .6; cursor: default; }
+  :focus-visible { outline: 3px solid #4288d0; outline-offset: 3px; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+  .hint, .state { color: var(--muted); font-size: .9rem; }
+  .state { margin-top: .65rem; }
+  .error { color: #972b25; }
+  .result { display: grid; gap: .9rem; margin-top: .85rem; }
+  .result-title { overflow-wrap: anywhere; font-weight: 650; }
+  @media (max-width: 45rem) {
+    .workspace { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 27rem) {
+    .field-pair { grid-template-columns: minmax(0, 1fr); }
+  }
 </style>
+<header><div><strong>MediNexus</strong><p>Local admin</p></div></header>
 <main>
   <h1>Hospital onboarding</h1>
-  <p>Upload a synthetic TXT, HTML, or PDF (up to 256 KiB).
-    Image-only PDFs require the configured local OCR engines.
-    Put each fact on its own line or paragraph, with a label followed by a colon.</p>
-  <form>
-    <label>Action
-      <select name="action">
-        <option value="POST">Add hospital</option>
-        <option value="PUT">Replace hospital document</option>
-      </select>
-    </label>
-    <label id="hospital-name">Hospital name <input name="hospital_name" maxlength="100" required></label>
-    <label>Widget ID <input name="slug" pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
-      maxlength="40" placeholder="cedar-demo" required></label>
-    <label>Citation title <input name="document_title" maxlength="100" required></label>
-    <label id="allowed-origin">Allowed preview origin
-      <select name="origin">
-        <!-- allowed-origins -->
-      </select>
-    </label>
-    <label>FAQ document <input type="file" name="document" accept=".txt,.html,.pdf" required></label>
-    <button type="submit">Index document</button>
-  </form>
-  <p id="status" role="status"></p>
-  <div id="result" hidden>
-    <a id="preview">Open widget preview</a>
-    <pre id="embed"></pre>
+  <p class="intro">Index a synthetic FAQ for a fictional hospital, then preview its visitor widget.</p>
+  <div class="workspace">
+    <form class="panel" aria-label="Hospital document">
+      <fieldset class="upload-fields" id="upload-fields">
+        <label>Action
+          <select name="action">
+            <option value="POST">Add hospital</option>
+            <option value="PUT">Replace hospital document</option>
+          </select>
+        </label>
+        <fieldset class="fields" id="create-fields" aria-label="New hospital">
+          <div class="field-pair">
+            <label>Hospital name <input name="hospital_name" maxlength="100" required></label>
+            <label>Widget ID <input name="slug" pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+              maxlength="40" placeholder="cedar-demo" aria-describedby="slug-hint" required></label>
+          </div>
+          <p id="slug-hint" class="hint">Use lowercase letters, digits, and single hyphens between words.</p>
+          <label>Allowed preview origin
+            <select name="origin" required>
+              <!-- allowed-origins -->
+            </select>
+          </label>
+        </fieldset>
+        <div class="fields" id="replace-fields" hidden>
+          <label>Indexed hospital
+            <select name="existing_slug" aria-describedby="hospital-list-status" disabled required>
+              <option value="">Choose a hospital</option>
+            </select>
+          </label>
+          <div class="actions">
+            <p id="hospital-list-status" class="hint" role="status"></p>
+            <button type="button" id="reload-hospitals" class="secondary" hidden>Retry hospital list</button>
+          </div>
+        </div>
+        <label>Citation title <input name="document_title" maxlength="100" required></label>
+        <label>FAQ document
+          <input type="file" name="document" accept=".txt,.html,.pdf" aria-describedby="file-hint" required>
+        </label>
+        <p id="file-hint" class="hint">Synthetic TXT, HTML, or PDF up to 256 KiB.
+          Put each fact on its own line or paragraph with a label and a colon.
+          Image-only PDFs require local OCR.</p>
+        <div class="actions"><button type="submit">Index document</button></div>
+      </fieldset>
+      <p id="status" class="state" role="status"></p>
+    </form>
+    <section class="panel" aria-labelledby="widget-heading">
+      <h2 id="widget-heading">Visitor widget</h2>
+      <p class="state" id="widget-empty">Index a document or select an indexed hospital to preview its widget.</p>
+      <div class="result" id="result" hidden>
+        <p class="result-title" id="active-document"></p>
+        <div class="actions"><a class="button" id="preview">Open widget preview</a></div>
+        <p class="hint">The local embed is allowed at <span id="active-origin"></span>.</p>
+        <label>Embed code <textarea id="embed" rows="4" readonly></textarea></label>
+        <div class="actions"><button type="button" class="secondary" id="copy-embed">Copy embed code</button></div>
+        <p id="copy-status" class="hint" role="status"></p>
+      </div>
+    </section>
   </div>
 </main>
 <script src="/admin.js" defer></script>

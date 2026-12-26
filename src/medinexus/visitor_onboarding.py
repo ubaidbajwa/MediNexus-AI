@@ -68,6 +68,14 @@ class IndexedHospital:
 
 
 @dataclass(frozen=True, slots=True)
+class HospitalSummary:
+    slug: str
+    origin: str
+    document_title: str
+    document_sha256: str
+
+
+@dataclass(frozen=True, slots=True)
 class ScannedUploadRuntime:
     rasterizer: PdfRasterizerRuntime
     recognizer: TesseractRuntime
@@ -104,6 +112,16 @@ class HospitalIndex:
             connection.close()
             raise
         return connection
+
+    def list_hospitals(self) -> tuple[HospitalSummary, ...]:
+        """List metadata for all stored hospitals, including expired documents."""
+        with closing(self._connect()) as connection:
+            return tuple(
+                HospitalSummary(slug, origin, title, fingerprint)
+                for slug, origin, title, fingerprint in connection.execute(
+                    "SELECT slug, origin, title, sha FROM hospitals ORDER BY slug"
+                )
+            )
 
     def get(self, slug: str) -> IndexedHospital | None:
         with closing(self._connect()) as connection, connection:
