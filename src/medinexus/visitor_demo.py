@@ -375,7 +375,10 @@ def _answer_indexed(
             "citation": f"{title} · {indexed.visitor_section}",
         }
     passage = retrieve_passage(
-        question, indexed.chunks, scorer=_EMBEDDINGS.scores if _EMBEDDINGS else None
+        question,
+        indexed.chunks,
+        scorer=_EMBEDDINGS.scores if _EMBEDDINGS else None,
+        language=language,
     )
     if passage is None:
         return fallback

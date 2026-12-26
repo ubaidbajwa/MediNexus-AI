@@ -1,53 +1,163 @@
 {
-  "description": "Synthetic pilot regression questions for the two local visitor FAQ fixtures.",
+  "description": "Offline RAG evaluation using two fictional hospitals with different facts and page anchors. Each question is sent to both hospitals.",
+  "passages": {
+    "cedar-help": {
+      "citation": "Cedar Visitor Notice · Help desk location · Page 1",
+      "answers": {
+        "en": "The help desk is by the main door.",
+        "ur-Latn": "Help desk main darwaze ke paas hai."
+      }
+    },
+    "maple-help": {
+      "citation": "Maple Visitor Notice · Help desk location · Page 2",
+      "answers": {
+        "en": "The help desk is opposite the east lobby.",
+        "ur-Latn": "Help desk east lobby ke samne hai."
+      }
+    },
+    "cedar-badges": {
+      "citation": "Cedar Visitor Notice · Visitor badges · Page 2",
+      "answers": {
+        "en": "Collect visitor badges from the security desk.",
+        "ur-Latn": "Visitor badge security desk se lein."
+      }
+    },
+    "maple-appointment": {
+      "citation": "Maple Visitor Notice · Appointment desk · Page 1",
+      "answers": {
+        "en": "The appointment desk is on the first floor.",
+        "ur-Latn": "Appointment desk pehli manzil par hai."
+      }
+    }
+  },
   "cases": [
     {
-      "tenant": "maple",
-      "language": "English",
-      "question": "Where can I find the booking counter?",
-      "expected_heading": "Appointment desk"
+      "language": "en",
+      "question": "Where is the help desk?",
+      "expected": {
+        "cedar": "cedar-help",
+        "maple": "maple-help"
+      }
     },
     {
-      "tenant": "maple",
-      "language": "Roman Urdu",
-      "question": "Appointment book karne wala counter kahan hai?",
-      "expected_heading": "Appointment desk"
+      "language": "en",
+      "question": "How do I find the help desk?",
+      "expected": {
+        "cedar": "cedar-help",
+        "maple": "maple-help"
+      }
     },
     {
-      "tenant": "cedar",
-      "language": "English",
+      "language": "ur-Latn",
+      "question": "Help desk kahan hai?",
+      "expected": {
+        "cedar": "cedar-help",
+        "maple": "maple-help"
+      }
+    },
+    {
+      "language": "ur-Latn",
+      "question": "Help desk kis taraf hai?",
+      "expected": {
+        "cedar": "cedar-help",
+        "maple": "maple-help"
+      }
+    },
+    {
+      "language": "en",
       "question": "Where can I pick up a guest pass?",
-      "expected_heading": "Visitor badges"
+      "expected": {
+        "cedar": "cedar-badges",
+        "maple": null
+      }
     },
     {
-      "tenant": "cedar",
-      "language": "Roman Urdu",
+      "language": "en",
+      "question": "Where do visitors collect their badges?",
+      "expected": {
+        "cedar": "cedar-badges",
+        "maple": null
+      }
+    },
+    {
+      "language": "ur-Latn",
       "question": "Mehman ka pass kahan se milega?",
-      "expected_heading": "Visitor badges"
+      "expected": {
+        "cedar": "cedar-badges",
+        "maple": null
+      }
     },
     {
-      "tenant": "cedar",
-      "language": "Roman Urdu",
+      "language": "ur-Latn",
+      "question": "Visitor badge kahan se lein?",
+      "expected": {
+        "cedar": "cedar-badges",
+        "maple": null
+      }
+    },
+    {
+      "language": "en",
+      "question": "Where can I find the booking counter?",
+      "expected": {
+        "cedar": null,
+        "maple": "maple-appointment"
+      }
+    },
+    {
+      "language": "en",
+      "question": "Which floor is the appointment desk on?",
+      "expected": {
+        "cedar": null,
+        "maple": "maple-appointment"
+      }
+    },
+    {
+      "language": "ur-Latn",
       "question": "Appointment book karne wala counter kahan hai?",
-      "expected_heading": null
+      "expected": {
+        "cedar": null,
+        "maple": "maple-appointment"
+      }
     },
     {
-      "tenant": "maple",
-      "language": "English",
-      "question": "Where can I pick up a guest pass?",
-      "expected_heading": null
+      "language": "ur-Latn",
+      "question": "Appointment desk kis manzil par hai?",
+      "expected": {
+        "cedar": null,
+        "maple": "maple-appointment"
+      }
     },
     {
-      "tenant": "maple",
-      "language": "Roman Urdu",
-      "question": "ICU ka appointment counter kahan hai?",
-      "expected_heading": null
-    },
-    {
-      "tenant": "cedar",
-      "language": "English",
+      "language": "en",
       "question": "What time does the cafeteria open?",
-      "expected_heading": null
+      "expected": {
+        "cedar": null,
+        "maple": null
+      }
+    },
+    {
+      "language": "en",
+      "question": "Where is the ICU help desk?",
+      "expected": {
+        "cedar": null,
+        "maple": null
+      }
+    },
+    {
+      "language": "ur-Latn",
+      "question": "ICU ka appointment counter kahan hai?",
+      "expected": {
+        "cedar": null,
+        "maple": null
+      }
+    },
+    {
+      "language": "ur-Latn",
+      "question": "Staff ki parking kahan hai?",
+      "expected": {
+        "cedar": null,
+        "maple": null
+      }
     }
   ]
 }

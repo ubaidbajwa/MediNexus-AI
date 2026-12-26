@@ -142,84 +142,80 @@ def test_pretrained_multilingual_retrieval(
     monkeypatch.setattr(visitor_demo, "_INDEX", HospitalIndex(database))
     credentials = ("demo-admin", "synthetic-admin-test-value")
     monkeypatch.setenv("MEDINEXUS_DEMO_ADMIN_PASSWORD", credentials[1])
-    asyncio.run(asyncio.wait_for(_exercise_multilingual(credentials), timeout=60))
+    asyncio.run(asyncio.wait_for(_exercise_multilingual(credentials), timeout=120))
 
 
 async def _exercise_multilingual(credentials: tuple[str, str]) -> None:
-    cases = json.loads(
+    evaluation = json.loads(
         Path("evaluations/multilingual-visitor-retrieval.json").read_text(
             encoding="utf-8"
         )
-    )["cases"]
-    fixtures = {
-        "cedar": ("cedar-visitor-hours.html", "text/html"),
-        "maple": ("maple-visitor-hours.txt", "text/plain"),
+    )
+    notices = {
+        "cedar": _make_pdf(
+            b"BT /F1 7 Tf 12 250 Td "
+            b"(Help desk location: The help desk is by the main door.) Tj 0 -16 Td "
+            b"(Roman Urdu: Help desk main darwaze ke paas hai.) Tj ET",
+            b"BT /F1 7 Tf 12 250 Td "
+            b"(Visitor badges: Collect visitor badges from the security desk.) Tj "
+            b"0 -16 Td (Roman Urdu: Visitor badge security desk se lein.) Tj ET",
+        ),
+        "maple": _make_pdf(
+            b"BT /F1 7 Tf 12 250 Td "
+            b"(Appointment desk: The appointment desk is on the first floor.) Tj "
+            b"0 -16 Td (Roman Urdu: Appointment desk pehli manzil par hai.) Tj ET",
+            b"BT /F1 7 Tf 12 250 Td "
+            b"(Help desk location: The help desk is opposite the east lobby.) Tj "
+            b"0 -16 Td (Roman Urdu: Help desk east lobby ke samne hai.) Tj ET",
+        ),
     }
-    expected_answers = {
-        "Appointment desk": "The appointment desk is on the first floor.",
-        "Visitor badges": "Collect visitor badges from the security desk.",
+    fallbacks = {
+        "en": "I couldn't verify that from the available hospital documents.",
+        "ur-Latn": "Available hospital documents se is jawab ki tasdeeq nahi ho saki.",
     }
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
         base_url="http://localhost:8765",
         trust_env=False,
     ) as client:
-        for tenant, (filename, mime) in fixtures.items():
+        for tenant, pdf in notices.items():
             response = await client.post(
                 f"/onboarding/{tenant}",
                 params={
                     "hospital_name": tenant,
-                    "document_title": f"{tenant} fixture",
+                    "document_title": f"{tenant.title()} Visitor Notice",
                     "origin": "http://localhost:8765",
                 },
-                headers={"Content-Type": mime},
-                content=(Path("configs/demo") / filename).read_bytes(),
+                headers={"Content-Type": "application/pdf"},
+                content=pdf,
                 auth=credentials,
             )
-            assert response.status_code == 201
-        for case in cases:
-            tenant = case["tenant"]
-            response = await client.post(
-                f"/hospitals/{tenant}/questions", json={"question": case["question"]}
-            )
-            assert response.status_code == 200
-            heading = case["expected_heading"]
-            if heading is None:
-                assert response.json()["citation"] is None, case
-            else:
-                assert response.json() == {
-                    "answer": expected_answers[heading],
-                    "citation": f"{tenant} fixture · {heading}",
-                }, case
-        for tenant, question, answer, section in (
-            (
-                "maple",
-                "Appointment book karne wala counter kahan hai?",
-                "Appointment desk pehli manzil par hai.",
-                "Appointment desk",
-            ),
-            (
-                "cedar",
-                "Mehman ka pass kahan se milega?",
-                "Visitor badge security desk se lein.",
-                "Visitor badges",
-            ),
-            (
-                "cedar",
-                "Appointment book karne wala counter kahan hai?",
-                "Available hospital documents se is jawab ki tasdeeq nahi ho saki.",
-                None,
-            ),
-        ):
-            response = await client.post(
-                f"/hospitals/{tenant}/questions",
-                json={"question": question, "language": "ur-Latn"},
-            )
-            assert response.status_code == 200
-            assert response.json() == {
-                "answer": answer,
-                "citation": f"{tenant} fixture · {section}" if section else None,
-            }
+            assert response.status_code == 201, response.text
+
+        mismatches: list[str] = []
+        for case in evaluation["cases"]:
+            language = case["language"]
+            assert case["expected"].keys() == notices.keys(), case
+            for tenant, passage_key in case["expected"].items():
+                response = await client.post(
+                    f"/hospitals/{tenant}/questions",
+                    json={"question": case["question"], "language": language},
+                )
+                if passage_key is None:
+                    expected = {"answer": fallbacks[language], "citation": None}
+                else:
+                    passage = evaluation["passages"][passage_key]
+                    expected = {
+                        "answer": passage["answers"][language],
+                        "citation": passage["citation"],
+                    }
+                if response.status_code != 200 or response.json() != expected:
+                    mismatches.append(
+                        f"{tenant} [{language}] {case['question']}: "
+                        f"expected {expected!r}, got HTTP {response.status_code} "
+                        f"{response.text}"
+                    )
+        assert not mismatches, "\n".join(mismatches)
 
 
 async def _exercise_onboarding(

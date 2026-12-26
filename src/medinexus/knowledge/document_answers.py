@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from math import isfinite, sqrt
 
-from medinexus.knowledge.grounded_generation import approved_wording
+from medinexus.knowledge.grounded_generation import AnswerLanguage, approved_wording
 
 _WORD = re.compile(r"[^\W_]+")
 _HEADING = re.compile(r"[\w][\w /&()-]{1,79}")
@@ -98,6 +98,7 @@ def retrieve_passage(
     chunks: tuple[DocumentChunk, ...],
     *,
     scorer: PassageScorer | None = None,
+    language: AnswerLanguage = "en",
 ) -> DocumentChunk | None:
     """Prefer keyword evidence, then compare local concept embeddings."""
     terms = _terms(question)
@@ -117,7 +118,7 @@ def retrieve_passage(
     if best_distance is not None:
         return best
     if scorer is not None:
-        return _dense_passage(question, terms, chunks, scorer)
+        return _dense_passage(question, terms, chunks, scorer, language)
     return _semantic_passage(_embed(terms), chunks)
 
 
@@ -126,21 +127,42 @@ def _dense_passage(
     terms: set[str],
     chunks: tuple[DocumentChunk, ...],
     scorer: PassageScorer,
+    language: AnswerLanguage,
 ) -> DocumentChunk | None:
     query = _embed(terms)
     required = query & _REQUIRED_CONCEPTS
     candidates = tuple(chunk for chunk in chunks if required <= chunk.embedding)
     if not candidates:
         return None
-    scores = scorer(
-        question,
-        tuple(
-            f"{chunk.heading}: {approved_wording(chunk.text, 'en')}"
-            for chunk in candidates
-        ),
-    )
-    if len(scores) != len(candidates) or not all(isfinite(score) for score in scores):
+    english = tuple(approved_wording(chunk.text, "en") for chunk in candidates)
+    wordings = [english]
+    if language == "ur-Latn":
+        roman_urdu = tuple(
+            approved_wording(chunk.text, language) for chunk in candidates
+        )
+        if any(roman_urdu):
+            wordings.append(
+                tuple(
+                    roman or en for roman, en in zip(roman_urdu, english, strict=True)
+                )
+            )
+    score_sets = [
+        scorer(
+            question,
+            tuple(
+                f"{chunk.heading}: {wording}"
+                for chunk, wording in zip(candidates, texts, strict=True)
+            ),
+        )
+        for texts in wordings
+    ]
+    if any(
+        len(scores) != len(candidates) or not all(isfinite(score) for score in scores)
+        for scores in score_sets
+    ):
         return None
+    # Each chunk competes once, using its strongest approved wording.
+    scores = tuple(max(variants) for variants in zip(*score_sets, strict=True))
     corroborated = _semantic_passage(query, candidates)
     combined = tuple(
         score + _CONCEPT_AGREEMENT_BONUS if chunk is corroborated else score
