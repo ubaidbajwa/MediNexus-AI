@@ -1,11 +1,13 @@
 """Exercise knowledge contracts together using deterministic synthetic records."""
 
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from uuid import UUID
 
 import pytest
 from pydantic import BaseModel
 
+from medinexus.core.resource_config import ResourceLimits
 from medinexus.knowledge.authorization import (
     AuthorizationDecisionReason,
     evaluate_source_authorization,
@@ -31,6 +33,7 @@ from medinexus.knowledge.lifecycle import (
 )
 from medinexus.knowledge.permissions import SourceAuthorization
 from medinexus.knowledge.sources import SourceRecord, has_complete_governance_metadata
+from medinexus.knowledge.visitor_faq import answer_visitor_hours
 
 Reason = AuthorizationDecisionReason
 Permission = PermissionScope
@@ -55,6 +58,82 @@ POLICY = SourceFreshnessPolicy(
     review_interval_seconds=3_600, max_content_age_seconds=600
 )
 FINGERPRINT = ContentFingerprint(sha256="ab" * 32, size_bytes=32)
+
+
+def test_synthetic_visitor_faq_citation_and_fallbacks(
+    facility_source: SourceRecord,
+) -> None:
+    data = b"Visiting hours: 10:00-12:00 and 17:00-19:00"
+    source = facility_source.model_copy(
+        update={
+            "source_type": SourceType.SYNTHETIC,
+            "classification": DataClassification.SYNTHETIC,
+        }
+    )
+    document = DocumentRecord(
+        document_id=UUID(int=91),
+        source_id=source.source_id,
+        scope=source.scope,
+        title="Fictional Hospital Visitor FAQ",
+        document_format=DocumentFormat.TEXT,
+        classification=DataClassification.SYNTHETIC,
+    )
+    version = DocumentVersion(
+        version_id=UUID(int=92),
+        document_id=document.document_id,
+        source_id=source.source_id,
+        scope=source.scope,
+        version_number=1,
+        classification=DataClassification.SYNTHETIC,
+        content_fingerprint=ContentFingerprint(
+            sha256=sha256(data).hexdigest(), size_bytes=len(data)
+        ),
+        acquired_at=NOW,
+    )
+    grant = _approved(source, Permission.EXTRACTION, Permission.DISPLAY)
+
+    def ask(
+        question: str,
+        *,
+        scope: TenantScope = SCOPE_A,
+        authorization: SourceAuthorization = grant,
+        time: datetime = NOW,
+        evidence: bytes = data,
+    ):
+        return answer_visitor_hours(
+            question,
+            evidence,
+            source=source,
+            authorization=authorization,
+            document=document,
+            version=version,
+            trusted_scope=scope,
+            evaluation_time=time,
+            limits=ResourceLimits(),
+        )
+
+    answer = ask("Visiting hours kya hain?")
+    assert answer is not None
+    assert answer.windows == ("10:00-12:00", "17:00-19:00")
+    assert (answer.citation_title, answer.citation_section) == (
+        document.title,
+        "Visiting hours",
+    )
+    assert (answer.source_id, answer.document_id, answer.version_id) == (
+        source.source_id,
+        document.document_id,
+        version.version_id,
+    )
+    assert answer.content_fingerprint == version.content_fingerprint
+    assert ask("What are the visiting hours?") == answer
+    assert ask("What are the ICU visiting hours?") is None
+    assert ask("Visiting hours?", scope=ORG_B) is None
+    assert (
+        ask("Visiting hours?", authorization=_approved(source, Permission.EXTRACTION))
+        is None
+    )
+    assert ask("Visiting hours?", time=NOW + timedelta(seconds=600)) is None
+    assert ask("Visiting hours?", evidence=data.replace(b"10:00", b"11:00")) is None
 
 
 @pytest.fixture

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hospital onboarding</title>
+<style>
+  * { box-sizing: border-box; }
+  body { background: #eef3f2; color: #17302e; font: 16px/1.5 system-ui, sans-serif;
+    margin: 0; padding: 2rem 1rem; }
+  main { max-width: 39rem; margin: auto; padding: 1.5rem; background: white;
+    border: 1px solid #b9d6ce; border-radius: 1.25rem; }
+  h1 { margin: 0; font-size: 1.55rem; }
+  form, label { display: grid; gap: .45rem; }
+  [hidden] { display: none; }
+  form { gap: .85rem; }
+  input, select, button { font: inherit; padding: .5rem; border: 1px solid #64847e;
+    border-radius: .45rem; max-width: 100%; }
+  button { justify-self: start; border: 0; color: white; background: #086354; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #e8f5f0; padding: .75rem; }
+</style>
+<main>
+  <h1>Hospital onboarding</h1>
+  <p>Upload a synthetic TXT, HTML, or PDF (up to 256 KiB).
+    Image-only PDFs require the configured local OCR engines.
+    Put each fact on its own line or paragraph, with a label followed by a colon.</p>
+  <form>
+    <label>Action
+      <select name="action">
+        <option value="POST">Add hospital</option>
+        <option value="PUT">Replace hospital document</option>
+      </select>
+    </label>
+    <label id="hospital-name">Hospital name <input name="hospital_name" maxlength="100" required></label>
+    <label>Widget ID <input name="slug" pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+      maxlength="40" placeholder="cedar-demo" required></label>
+    <label>Citation title <input name="document_title" maxlength="100" required></label>
+    <label id="allowed-origin">Allowed preview origin
+      <select name="origin">
+        <!-- allowed-origins -->
+      </select>
+    </label>
+    <label>FAQ document <input type="file" name="document" accept=".txt,.html,.pdf" required></label>
+    <button type="submit">Index document</button>
+  </form>
+  <p id="status" role="status"></p>
+  <div id="result" hidden>
+    <a id="preview">Open widget preview</a>
+    <pre id="embed"></pre>
+  </div>
+</main>
+<script src="/admin.js" defer></script>
+</html>
