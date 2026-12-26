@@ -92,3 +92,43 @@ def test_roman_urdu_continuation_must_be_adjacent_and_on_the_same_page() -> None
         "First floor.",
         "South gate.",
     ]
+
+
+def test_dense_ranking_uses_approved_language_and_keeps_the_confidence_margin() -> None:
+    chunks = build_chunks(
+        (
+            ("Appointment desk: First floor.", 1),
+            ("Help desk location: Across the lobby.", 2),
+            ("Roman Urdu: Lobby ke samne.", 2),
+        )
+    )
+
+    def score(question: str, passages: tuple[str, ...]) -> tuple[float, ...]:
+        assert question == "Help desk kahan hai?"
+        assert passages[0] == "Appointment desk: First floor."
+        if passages[1] == "Help desk location: Lobby ke samne.":
+            return (0.825, 0.89)
+        assert passages[1] == "Help desk location: Across the lobby."
+        return (0.825, 0.833)
+
+    question = "Help desk kahan hai?"
+    assert retrieve_passage(question, chunks, scorer=score) is None
+    selected = retrieve_passage(question, chunks, scorer=score, language="ur-Latn")
+    assert selected == chunks[1]
+    assert (
+        retrieve_passage(
+            question,
+            chunks,
+            scorer=lambda _, passages: (
+                (0.85, 0.89) if "Across the lobby" in passages[1] else (0.85, 0.79)
+            ),
+            language="ur-Latn",
+        )
+        == chunks[1]
+    )
+    assert (
+        retrieve_passage(
+            question, chunks, scorer=lambda *_: (0.88, 0.885), language="ur-Latn"
+        )
+        is None
+    )
