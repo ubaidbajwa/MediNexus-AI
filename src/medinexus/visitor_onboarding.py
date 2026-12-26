@@ -113,14 +113,17 @@ class HospitalIndex:
             raise
         return connection
 
-    def list_hospitals(self) -> tuple[HospitalSummary, ...]:
-        """List metadata for all stored hospitals, including expired documents."""
+    def list_hospitals(self, slug: str | None = None) -> tuple[HospitalSummary, ...]:
+        """List metadata within the caller's scope, including expired documents."""
         with closing(self._connect()) as connection:
+            query = "SELECT slug, origin, title, sha FROM hospitals"
+            if slug is None:
+                rows = connection.execute(query + " ORDER BY slug")
+            else:
+                rows = connection.execute(query + " WHERE slug = ?", (slug,))
             return tuple(
-                HospitalSummary(slug, origin, title, fingerprint)
-                for slug, origin, title, fingerprint in connection.execute(
-                    "SELECT slug, origin, title, sha FROM hospitals ORDER BY slug"
-                )
+                HospitalSummary(row_slug, origin, title, fingerprint)
+                for row_slug, origin, title, fingerprint in rows
             )
 
     def get(self, slug: str) -> IndexedHospital | None:
