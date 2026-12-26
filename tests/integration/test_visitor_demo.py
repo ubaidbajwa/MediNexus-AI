@@ -2,6 +2,10 @@
 
 import asyncio
 import json
+import subprocess
+import sys
+from contextlib import ExitStack
+from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 
@@ -17,24 +21,30 @@ from medinexus.visitor_onboarding import HospitalIndex
 
 
 def make_scanned_visitor_pdf() -> bytes:
-    """Render a synthetic notice as pixels, with no PDF text layer."""
-    with Image.new("L", (1320, 440), 255) as image, BytesIO() as pdf:
-        draw = ImageDraw.Draw(image)
-        font = ImageFont.load_default(size=39)
-        draw.text((65, 70), "Desk: Reception", font=font, fill=0)
-        draw.text(
-            (65, 150),
+    return _make_scanned_notice(
+        (
+            "Desk: Reception",
             "Help desk location: The help desk is by the main door.",
-            font=font,
-            fill=0,
-        )
-        draw.text(
-            (65, 230),
             "Roman Urdu: Help desk main darwaze ke paas hai.",
-            font=font,
-            fill=0,
         )
-        image.save(pdf, format="PDF", resolution=150)
+    )
+
+
+def _make_scanned_notice(*pages: tuple[str, ...]) -> bytes:
+    """Render synthetic PDF pages with pixels and no text layer."""
+    with ExitStack() as stack:
+        pdf = stack.enter_context(BytesIO())
+        font = ImageFont.load_default(size=39)
+        images = []
+        for lines in pages:
+            image = stack.enter_context(Image.new("L", (1320, 440), 255))
+            draw = ImageDraw.Draw(image)
+            for row, line in enumerate(lines):
+                draw.text((65, 70 + 80 * row), line, font=font, fill=0)
+            images.append(image)
+        images[0].save(
+            pdf, format="PDF", resolution=150, save_all=True, append_images=images[1:]
+        )
         return pdf.getvalue()
 
 
@@ -112,6 +122,179 @@ async def _exercise_scanned_upload(credentials: tuple[str, str]) -> None:
             json={"question": "Where is the ICU help desk?"},
         )
         assert unsupported.json()["citation"] is None
+
+
+@pytest.mark.skipif(
+    visitor_demo._SCANNED_RUNTIME is None, reason="Real OCR runtimes are opt-in."
+)
+def test_scanned_replacement_survives_app_restart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "scanned-replacement.sqlite3"
+    monkeypatch.setattr(visitor_demo, "_INDEX", HospitalIndex(database))
+    credentials = ("demo-admin", "synthetic-admin-test-value")
+    monkeypatch.setenv("MEDINEXUS_DEMO_ADMIN_PASSWORD", credentials[1])
+    asyncio.run(asyncio.wait_for(_replace_scanned_notice(credentials), timeout=100))
+
+    monkeypatch.setenv("MEDINEXUS_DEMO_DB", str(database))
+    monkeypatch.delenv("MEDINEXUS_DEMO_ADMIN_PASSWORD")
+    # Import the app in a fresh interpreter so no state from the upload can survive
+    # except the SQLite index. ASGI requests keep the test off the network.
+    restarted = subprocess.run(  # noqa: S603
+        [
+            sys.executable,
+            "-B",
+            "-c",
+            "import asyncio; "
+            "from tests.integration.test_visitor_demo import _verify_restarted_notice; "
+            "asyncio.run(_verify_restarted_notice())",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=90,
+        check=False,
+    )
+    assert restarted.returncode == 0, restarted.stdout + restarted.stderr
+
+
+async def _replace_scanned_notice(credentials: tuple[str, str]) -> None:
+    original = _make_scanned_notice(
+        (
+            "Help desk location: The help desk is by the main door.",
+            "Parking entrance: Use the south gate.",
+        )
+    )
+    current = _make_scanned_notice(
+        ("Appointment desk: The appointment desk is on the first floor.",),
+        ("Help desk location: The help desk is by the west entrance.",),
+    )
+    maple = _make_scanned_notice(
+        (
+            "Help desk location: The help desk is beside the east lobby.",
+            "Visitor badges: Collect visitor badges from the security desk.",
+        )
+    )
+    for data, expected_pages in ((original, 1), (current, 2), (maple, 1)):
+        pages = PdfReader(BytesIO(data)).pages
+        assert len(pages) == expected_pages
+        assert all(not page.extract_text().strip() for page in pages)
+
+    headers = {"Content-Type": "application/pdf"}
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://localhost:8765",
+        trust_env=False,
+    ) as client:
+        for slug, title, data in (
+            ("cedar", "Cedar Original Notice", original),
+            ("maple", "Maple Visitor Notice", maple),
+        ):
+            uploaded = await client.post(
+                f"/onboarding/{slug}",
+                params={
+                    "hospital_name": slug,
+                    "document_title": title,
+                    "origin": "http://localhost:8765",
+                },
+                headers=headers,
+                content=data,
+                auth=credentials,
+            )
+            assert uploaded.status_code == 201, uploaded.text
+            assert uploaded.json()["document_sha256"] == sha256(data).hexdigest()
+        await _assert_notice_answer(
+            client,
+            "cedar",
+            "Where is the help desk location?",
+            "The help desk is by the main door.",
+            "Cedar Original Notice · Help desk location · Page 1",
+        )
+        await _assert_notice_answer(
+            client,
+            "cedar",
+            "Where is the parking entrance?",
+            "Use the south gate.",
+            "Cedar Original Notice · Parking entrance · Page 1",
+        )
+        revised_title = {"document_title": "Cedar Revised Notice"}
+        denied = await client.put(
+            "/onboarding/cedar",
+            params=revised_title,
+            headers=headers,
+            content=current,
+        )
+        assert denied.status_code == 401, denied.text
+        updated = await client.put(
+            "/onboarding/cedar",
+            params=revised_title,
+            headers=headers,
+            content=current,
+            auth=credentials,
+        )
+        assert updated.status_code == 200, updated.text
+        assert updated.json()["document_sha256"] == sha256(current).hexdigest()
+
+
+async def _verify_restarted_notice() -> None:
+    fallback = "I couldn't verify that from the available hospital documents."
+    help_desk = "Where is the help desk location?"
+    appointment = "Where is the appointment desk?"
+    badges = "Where do I collect visitor badges?"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://localhost:8765",
+        trust_env=False,
+    ) as client:
+        for slug in ("cedar", "maple"):
+            preview = await client.get(f"/preview/{slug}")
+            assert preview.status_code == 200, preview.text
+            assert f"/hospitals/{slug}/widget" in preview.text
+        for tenant, question, answer, citation in (
+            (
+                "cedar",
+                help_desk,
+                "The help desk is by the west entrance.",
+                "Cedar Revised Notice · Help desk location · Page 2",
+            ),
+            (
+                "maple",
+                help_desk,
+                "The help desk is beside the east lobby.",
+                "Maple Visitor Notice · Help desk location · Page 1",
+            ),
+            ("cedar", "Where is the parking entrance?", fallback, None),
+            (
+                "cedar",
+                appointment,
+                "The appointment desk is on the first floor.",
+                "Cedar Revised Notice · Appointment desk · Page 1",
+            ),
+            ("maple", appointment, fallback, None),
+            (
+                "maple",
+                badges,
+                "Collect visitor badges from the security desk.",
+                "Maple Visitor Notice · Visitor badges · Page 1",
+            ),
+            ("cedar", badges, fallback, None),
+        ):
+            await _assert_notice_answer(client, tenant, question, answer, citation)
+
+
+async def _assert_notice_answer(
+    client: httpx.AsyncClient,
+    slug: str,
+    question: str,
+    answer: str,
+    citation: str | None,
+) -> None:
+    response = await client.post(
+        f"/hospitals/{slug}/questions", json={"question": question}
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == {"answer": answer, "citation": citation}, (slug, question)
 
 
 def test_visitor_widget_answers_and_clears_citation_on_fallback() -> None:
