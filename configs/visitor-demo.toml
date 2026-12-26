@@ -1,0 +1,9 @@
+# Non-secret settings for the loopback synthetic demo.
+widget_origin = "http://127.0.0.1:8765"
+allowed_origins = ["http://localhost:8765", "http://127.0.0.1:8765"]
+admin_username = "demo-admin"
+
+[fixture]
+hospital_name = "Fictional Hospital"
+title = "Fictional Hospital Visitor FAQ"
+text = "Visiting hours: 10:00-12:00 and 17:00-19:00"

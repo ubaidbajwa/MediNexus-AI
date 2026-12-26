@@ -1,0 +1,53 @@
+{
+  "description": "Synthetic pilot regression questions for the two local visitor FAQ fixtures.",
+  "cases": [
+    {
+      "tenant": "maple",
+      "language": "English",
+      "question": "Where can I find the booking counter?",
+      "expected_heading": "Appointment desk"
+    },
+    {
+      "tenant": "maple",
+      "language": "Roman Urdu",
+      "question": "Appointment book karne wala counter kahan hai?",
+      "expected_heading": "Appointment desk"
+    },
+    {
+      "tenant": "cedar",
+      "language": "English",
+      "question": "Where can I pick up a guest pass?",
+      "expected_heading": "Visitor badges"
+    },
+    {
+      "tenant": "cedar",
+      "language": "Roman Urdu",
+      "question": "Mehman ka pass kahan se milega?",
+      "expected_heading": "Visitor badges"
+    },
+    {
+      "tenant": "cedar",
+      "language": "Roman Urdu",
+      "question": "Appointment book karne wala counter kahan hai?",
+      "expected_heading": null
+    },
+    {
+      "tenant": "maple",
+      "language": "English",
+      "question": "Where can I pick up a guest pass?",
+      "expected_heading": null
+    },
+    {
+      "tenant": "maple",
+      "language": "Roman Urdu",
+      "question": "ICU ka appointment counter kahan hai?",
+      "expected_heading": null
+    },
+    {
+      "tenant": "cedar",
+      "language": "English",
+      "question": "What time does the cafeteria open?",
+      "expected_heading": null
+    }
+  ]
+}

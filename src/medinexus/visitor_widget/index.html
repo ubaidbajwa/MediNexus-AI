@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MediNexus visitor assistant</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; color: #17302e; font: 16px/1.5 system-ui, sans-serif; }
+  main { min-height: 100vh; padding: 1.25rem; border: 1px solid #b9d6ce;
+    border-radius: 1.25rem; background: white; }
+  header { border-bottom: 1px solid #cbded9; padding-bottom: .75rem; margin-bottom: 1rem; }
+  h1 { margin: 0; font-size: 1.35rem; }
+  p { margin: .35rem 0; }
+  .fixture { color: #456461; font-size: .9rem; }
+  form { display: grid; gap: .6rem; }
+  input, button, select { padding: .65rem .75rem; border-radius: .55rem; font: inherit; }
+  input { width: 100%; border: 1px solid #64847e; }
+  button { justify-self: start; color: white; background: #086354;
+    border: 0; cursor: pointer; }
+  button:disabled { opacity: .6; }
+  section { margin-top: 1rem; padding: .8rem; background: #e8f5f0; border-radius: .65rem; }
+  #citation { color: #355e56; font-size: .9rem; }
+</style>
+<main>
+  <header>
+    <h1>Visitor assistant</h1>
+    <p class="fixture">Synthetic hospital demo</p>
+  </header>
+  <form>
+    <label for="question">Ask a visitor question</label>
+    <input id="question" name="question" maxlength="120" required autocomplete="off"
+      placeholder="What are the visiting hours?">
+    <label for="language">Answer language</label>
+    <select id="language" name="language">
+      <option value="en">English</option>
+      <option value="ur-Latn">Roman Urdu</option>
+    </select>
+    <button type="submit">Ask</button>
+  </form>
+  <section role="status" aria-atomic="true" hidden>
+    <p id="answer"></p>
+    <p id="citation" hidden></p>
+  </section>
+</main>
+<script src="/widget.js" defer></script>
+</html>
