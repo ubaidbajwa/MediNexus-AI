@@ -1,0 +1,38 @@
+# Run the synthetic visitor widget demo
+
+The local demo indexes fictional hospital notices and embeds a visitor FAQ widget. Use synthetic administrative content. The demo binds to loopback, and the admin page and onboarding API require HTTP Basic authentication. Public uploads are disabled.
+
+## Start the demo
+
+From the repository root in PowerShell 7, with the locked development environment already provisioned, enter a local demo password of at least 16 characters. The default admin username is `demo-admin`, configured in [visitor-demo.toml](../../configs/visitor-demo.toml).
+
+```powershell
+$env:MEDINEXUS_DEMO_ADMIN_PASSWORD = Read-Host -MaskInput 'Local demo password'
+try {
+    uv run --locked --offline --no-sync uvicorn medinexus.visitor_demo:app --host 127.0.0.1 --port 8765
+} finally {
+    Remove-Item Env:MEDINEXUS_DEMO_ADMIN_PASSWORD -ErrorAction SilentlyContinue
+}
+```
+
+Open [local onboarding](http://127.0.0.1:8765/admin) and sign in using the browser prompt. By default, SQLite stores each hospital's active document under `data/local/visitor-demo.sqlite3`. For a fresh walkthrough, set `MEDINEXUS_DEMO_DB` to a separate local SQLite path before starting the demo.
+
+## Upload, preview and replace a notice
+
+1. Add Cedar using the widget ID `cedar-demo` and upload the [fictional Cedar notice](../../configs/demo/cedar-visitor-hours.html). Give it a citation title and choose one of the configured local preview origins.
+2. Open the widget preview and ask “Where is the help desk?” The answer should cite the Cedar notice and its help desk section. The admin page also provides the iframe code for the selected hospital and configured preview origin.
+3. Add Maple using the widget ID `maple-demo` and the [fictional Maple notice](../../configs/demo/maple-visitor-hours.txt). Ask “Where is the appointment desk?” in both previews. Maple has cited evidence for this question and Cedar should return an uncited fallback.
+4. Switch to replacement, select an indexed hospital, and upload a revised fictional notice with a new citation title. Reopen the same preview and check that it cites the revised notice. Subjects removed from the notice should return a fallback when no evidence remains.
+
+TXT, HTML and PDF uploads are limited to 256 KiB. Use one labeled fact per line or paragraph, such as `Help desk location: Beside the main entrance.` PDF citations include page numbers. Scanned PDFs require verified local Poppler and Tesseract provisioning. The TXT and HTML walkthrough uses the default demo and needs no OCR or model downloads.
+
+## Local API contract
+
+| Method and route | Request and expected response |
+|---|---|
+| `GET /onboarding` | Requires admin authentication. Returns `200` with `{"hospitals": [...]}`, sorted by `slug`, with `Cache-Control: no-store`. An empty index returns `{"hospitals": []}`. Each record includes `slug`, `document_title`, `widget_url`, `preview_url`, `allowed_origin` and `document_sha256`. |
+| `POST /onboarding/{slug}` | Requires admin authentication. Send `hospital_name`, `document_title` and `origin` as query parameters and the raw document as the body. Returns `201` with `widget_url`, `preview_url`, `allowed_origin` and `document_sha256`. |
+| `PUT /onboarding/{slug}` | Requires admin authentication. Send the new `document_title` as a query parameter and the raw replacement as the body. Returns `200` with the same fields as `POST`. A rejected replacement leaves the current index active. |
+| `POST /hospitals/{slug}/questions` | Send JSON with `question` and optional `language` (`en` or `ur-Latn`). Returns `answer` and `citation`. A fallback has a null citation. |
+
+For uploads set `Content-Type` to `text/plain`, `text/html` or `application/pdf`. Use the generated preview URL to verify the embed against the configured frame origin.

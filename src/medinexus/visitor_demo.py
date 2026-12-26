@@ -7,7 +7,7 @@ from secrets import compare_digest
 from tomllib import load
 from typing import Annotated
 
-from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
@@ -241,6 +241,23 @@ def ask(request: Question) -> dict[str, str | None]:
     return _answer_indexed(_DEFAULT, request.question, request.language)
 
 
+@app.get("/onboarding", dependencies=[Depends(_require_admin)])
+def onboarding_catalog(response: Response) -> dict[str, list[dict[str, str]]]:
+    response.headers.update(_HEADERS)
+    return {
+        "hospitals": [
+            {
+                "slug": hospital.slug,
+                "document_title": hospital.document_title,
+                **_onboarding_result(
+                    hospital.slug, hospital.origin, hospital.document_sha256
+                ),
+            }
+            for hospital in _INDEX.list_hospitals()
+        ]
+    }
+
+
 @app.post("/onboarding/{slug}", status_code=201, dependencies=[Depends(_require_admin)])
 def onboard_hospital(
     request: Request,
@@ -256,7 +273,7 @@ def onboard_hospital(
     indexed = _index_upload(request, slug, hospital_name, document_title, origin, data)
     if not _INDEX.add(slug, indexed):
         raise HTTPException(status_code=409, detail="Hospital slot unavailable.")
-    return _onboarding_result(slug, indexed)
+    return _onboarding_result(slug, indexed.origin, indexed.document.fingerprint.sha256)
 
 
 @app.put("/onboarding/{slug}", dependencies=[Depends(_require_admin)])
@@ -273,7 +290,7 @@ def replace_document(
     indexed = _index_upload(request, slug, slug, document_title, previous.origin, data)
     if not _INDEX.replace(slug, previous, indexed):
         raise HTTPException(status_code=409, detail="Document changed during indexing.")
-    return _onboarding_result(slug, indexed)
+    return _onboarding_result(slug, indexed.origin, indexed.document.fingerprint.sha256)
 
 
 def _index_upload(
@@ -309,12 +326,12 @@ def _index_upload(
     return indexed
 
 
-def _onboarding_result(slug: str, indexed: IndexedHospital) -> dict[str, str]:
+def _onboarding_result(slug: str, origin: str, document_sha256: str) -> dict[str, str]:
     return {
         "widget_url": f"{_CONFIG.widget_origin}/hospitals/{slug}/widget",
-        "preview_url": f"{indexed.origin}/preview/{slug}",
-        "allowed_origin": indexed.origin,
-        "document_sha256": indexed.document.fingerprint.sha256,
+        "preview_url": f"{origin}/preview/{slug}",
+        "allowed_origin": origin,
+        "document_sha256": document_sha256,
     }
 
 

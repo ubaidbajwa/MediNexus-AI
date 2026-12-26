@@ -1,59 +1,194 @@
 const form = document.querySelector("form");
+const fields = document.querySelector("#upload-fields");
+const submitButton = form.querySelector('button[type="submit"]');
+const action = form.elements.namedItem("action");
+const hospitalPicker = form.elements.namedItem("existing_slug");
+const filePicker = form.elements.namedItem("document");
+const createFields = document.querySelector("#create-fields");
+const replaceFields = document.querySelector("#replace-fields");
+const listStatus = document.querySelector("#hospital-list-status");
+const reloadButton = document.querySelector("#reload-hospitals");
 const statusText = document.querySelector("#status");
 const result = document.querySelector("#result");
-const button = form.querySelector("button");
-const types = { txt: "text/plain", html: "text/html", pdf: "application/pdf" };
-const action = form.elements.namedItem("action");
-const hospitalName = form.elements.namedItem("hospital_name");
-const origin = form.elements.namedItem("origin");
+const emptyWidget = document.querySelector("#widget-empty");
+const embed = document.querySelector("#embed");
+const copyStatus = document.querySelector("#copy-status");
+const fileTypes = new Map([
+  ["txt", "text/plain"],
+  ["html", "text/html"],
+  ["pdf", "application/pdf"],
+]);
+const hospitals = new Map();
+let busy = false;
+let loadingHospitals = false;
+let pendingHospitalLoad;
+
+function showStatus(message, target = statusText, error = false) {
+  target.textContent = message;
+  target.classList.toggle("error", error);
+}
+
+function showWidget(hospital) {
+  result.hidden = !hospital;
+  emptyWidget.hidden = Boolean(hospital);
+  showStatus("", copyStatus);
+  if (!hospital) return;
+  document.querySelector("#active-document").textContent = hospital.document_title;
+  document.querySelector("#active-origin").textContent = hospital.allowed_origin;
+  document.querySelector("#preview").href = hospital.preview_url;
+  embed.value = '<iframe title="Visitor assistant" src="' + hospital.widget_url
+    + '" width="420" height="490"></iframe>';
+}
+
+function updateForm() {
+  const replacing = action.value === "PUT";
+  createFields.hidden = replacing;
+  createFields.disabled = replacing;
+  replaceFields.hidden = !replacing;
+  hospitalPicker.disabled = !replacing || loadingHospitals || !hospitals.size;
+  submitButton.disabled = busy || (replacing && (loadingHospitals || !hospitalPicker.value));
+  submitButton.textContent = busy ? "Indexing…" : replacing ? "Replace and re-index" : "Index document";
+}
+
+function explainFailure(status, payload) {
+  if (status === 401) return "Sign in as a local admin to continue.";
+  if (status === 503) return "Local admin login is unconfigured.";
+  if (status === 413) return "The document is larger than 256 KiB.";
+  if (status === 415) return "Choose a supported TXT, HTML, or PDF document.";
+  if (typeof payload?.detail === "string") return payload.detail;
+  if (status === 422) return "Check the form values and document contents, then try again.";
+  if (status === 404) return "The hospital could not be found. Refresh the hospital list.";
+  return "The onboarding request failed. Try again.";
+}
+
+function renderHospitals(preferredSlug) {
+  hospitalPicker.replaceChildren(new Option("Choose a hospital", ""));
+  for (const slug of [...hospitals.keys()].sort()) {
+    const hospital = hospitals.get(slug);
+    hospitalPicker.add(new Option(hospital.document_title + " (" + slug + ")", slug));
+  }
+  hospitalPicker.value = hospitals.has(preferredSlug) ? preferredSlug : "";
+}
+
+async function loadHospitals(preferredSlug = hospitalPicker.value) {
+  if (loadingHospitals) return;
+  loadingHospitals = true;
+  reloadButton.hidden = true;
+  showStatus("Loading indexed hospitals…", listStatus);
+  updateForm();
+  try {
+    const response = await fetch("/onboarding", { credentials: "same-origin" });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      showStatus(explainFailure(response.status, payload), listStatus, true);
+      reloadButton.hidden = false;
+      return;
+    }
+    hospitals.clear();
+    for (const hospital of payload.hospitals) {
+      hospitals.set(hospital.slug, hospital);
+    }
+    renderHospitals(preferredSlug);
+    showStatus(hospitals.size ? "" : "Add a hospital before replacing its document.", listStatus);
+  } catch {
+    showStatus("Could not load indexed hospitals. Try again.", listStatus, true);
+    reloadButton.hidden = false;
+  } finally {
+    loadingHospitals = false;
+    updateForm();
+  }
+}
 
 action.addEventListener("change", () => {
-  const replaces = action.value === "PUT";
-  hospitalName.disabled = replaces;
-  origin.disabled = replaces;
-  document.querySelector("#hospital-name").hidden = replaces;
-  document.querySelector("#allowed-origin").hidden = replaces;
-  button.textContent = replaces ? "Replace and re-index" : "Index document";
+  showStatus("");
+  updateForm();
+  showWidget(action.value === "PUT" ? hospitals.get(hospitalPicker.value) : null);
+});
+hospitalPicker.addEventListener("change", () => {
+  showStatus("");
+  updateForm();
+  showWidget(hospitals.get(hospitalPicker.value));
+});
+reloadButton.addEventListener("click", async () => {
+  await refreshHospitals();
+  if (action.value === "PUT") showWidget(hospitals.get(hospitalPicker.value));
+});
+
+document.querySelector("#copy-embed").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(embed.value);
+    showStatus("Embed code copied.", copyStatus);
+  } catch {
+    embed.focus();
+    embed.select();
+    showStatus("Clipboard unavailable. Copy the selected code manually.", copyStatus);
+  }
 });
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  result.hidden = true;
-  const fields = new FormData(form);
-  const file = fields.get("document");
-  const type = types[file.name.split(".").at(-1).toLowerCase()];
-  if (!type || file.size > 256 * 1024) {
-    statusText.textContent = "Choose a supported document up to 256 KiB.";
+  if (busy) return;
+  const values = new FormData(form);
+  const file = filePicker.files[0];
+  const type = fileTypes.get(file?.name.split(".").at(-1).toLowerCase());
+  if (!file || !type || !file.size || file.size > 256 * 1024) {
+    showStatus("Choose a nonempty TXT, HTML, or PDF up to 256 KiB.", statusText, true);
     return;
   }
-  button.disabled = true;
-  statusText.textContent = "Indexing document…";
+  const creating = action.value === "POST";
+  const slug = creating ? values.get("slug") : hospitalPicker.value;
+  const title = values.get("document_title").trim();
+  const name = creating ? values.get("hospital_name").trim() : "";
+  if (!slug || !title || (creating && !name)) {
+    showStatus("Enter a hospital and citation title.", statusText, true);
+    return;
+  }
+  const parameters = new URLSearchParams({ document_title: title });
+  if (creating) {
+    parameters.set("hospital_name", name);
+    parameters.set("origin", values.get("origin"));
+  }
+
+  busy = true;
+  fields.disabled = true;
+  fields.setAttribute("aria-busy", "true");
+  updateForm();
+  showStatus(creating ? "Indexing document…" : "Replacing and indexing document…");
   try {
-    const parameters = new URLSearchParams();
-    for (const name of ["hospital_name", "document_title", "origin"]) {
-      if (fields.has(name)) parameters.set(name, fields.get(name));
-    }
-    const slug = encodeURIComponent(fields.get("slug"));
-    const response = await fetch("/onboarding/" + slug + "?" + parameters, {
-      method: action.value,
+    const response = await fetch("/onboarding/" + encodeURIComponent(slug) + "?" + parameters, {
+      method: creating ? "POST" : "PUT",
+      credentials: "same-origin",
       headers: { "Content-Type": type },
       body: file,
     });
-    const payload = await response.json();
+    const payload = await response.json().catch(() => null);
     if (!response.ok) {
-      statusText.textContent = typeof payload.detail === "string"
-        ? payload.detail : "The document could not be indexed.";
+      showStatus(explainFailure(response.status, payload), statusText, true);
       return;
     }
-    statusText.textContent = "Document indexed. The widget is ready to preview.";
-    document.querySelector("#preview").href = payload.preview_url;
-    document.querySelector("#embed").textContent =
-      '<iframe title="Visitor assistant" src="' + payload.widget_url +
-      '" width="420" height="490"></iframe>';
-    result.hidden = false;
+    const saved = { ...payload, slug, document_title: title };
+    showWidget(saved);
+    filePicker.value = "";
+    showStatus(creating ? "Document indexed. The widget is ready to preview."
+      : "Document replaced. The widget uses the updated document.");
+    if (loadingHospitals) await pendingHospitalLoad;
+    hospitals.set(slug, saved);
+    renderHospitals(slug);
+    await refreshHospitals(slug);
   } catch {
-    statusText.textContent = "The onboarding service is unavailable. Try again.";
+    showStatus("The onboarding service is unavailable. Try again.", statusText, true);
   } finally {
-    button.disabled = false;
+    busy = false;
+    fields.disabled = false;
+    fields.removeAttribute("aria-busy");
+    updateForm();
   }
 });
+
+function refreshHospitals(preferredSlug) {
+  pendingHospitalLoad = loadHospitals(preferredSlug);
+  return pendingHospitalLoad;
+}
+
+updateForm();
+refreshHospitals();
