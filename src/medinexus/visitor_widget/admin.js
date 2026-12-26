@@ -1,4 +1,12 @@
 const form = document.querySelector("form");
+const assignedHospital = form.dataset.assignedHospital;
+if (assignedHospital) {
+  const slug = form.elements.namedItem("slug");
+  slug.value = assignedHospital;
+  slug.readOnly = true;
+  document.querySelector("#slug-hint").textContent =
+    "This widget ID is assigned to your admin account.";
+}
 const fields = document.querySelector("#upload-fields");
 const submitButton = form.querySelector('button[type="submit"]');
 const action = form.elements.namedItem("action");

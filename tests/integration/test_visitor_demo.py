@@ -325,6 +325,118 @@ def test_admin_hospital_list_tracks_document_replacement(
     asyncio.run(_exercise_admin_hospital_list(database, monkeypatch, credentials))
 
 
+def test_hospital_admins_can_manage_only_their_assigned_hospital(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = visitor_demo._CONFIG.model_dump()
+    config["tenant_admins"] = {"cedar-admin": "cedar", "maple-admin": "maple"}
+    monkeypatch.setattr(
+        visitor_demo, "_CONFIG", visitor_demo._DemoConfig.model_validate(config)
+    )
+    monkeypatch.setattr(visitor_demo, "_INDEX", HospitalIndex(tmp_path / "tenants.db"))
+    monkeypatch.setenv("MEDINEXUS_DEMO_ADMIN_PASSWORD", "legacy-demo-admin-value")
+    monkeypatch.setenv(
+        "MEDINEXUS_DEMO_TENANT_PASSWORD_CEDAR_ADMIN", "synthetic-cedar-value"
+    )
+    monkeypatch.setenv(
+        "MEDINEXUS_DEMO_TENANT_PASSWORD_MAPLE_ADMIN", "synthetic-maple-value"
+    )
+    asyncio.run(_exercise_tenant_admins())
+
+
+async def _exercise_tenant_admins() -> None:
+    cedar = ("cedar-admin", "synthetic-cedar-value")
+    maple = ("maple-admin", "synthetic-maple-value")
+    headers = {"Content-Type": "text/plain"}
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://localhost:8765",
+        trust_env=False,
+    ) as client:
+        for auth in (
+            None,
+            ("cedar-admin", maple[1]),
+            ("demo-admin", "legacy-demo-admin-value"),
+        ):
+            assert (await client.get("/onboarding", auth=auth)).status_code == 401
+
+        for slug, own, other, entrance in (
+            ("cedar", cedar, maple, "main door"),
+            ("maple", maple, cedar, "east lobby"),
+        ):
+            dashboard = await client.get("/admin", auth=own)
+            assert dashboard.status_code == 200
+            assert dashboard.headers["cache-control"] == "no-store"
+            assert f'data-assigned-hospital="{slug}"' in dashboard.text
+            params = {
+                "hospital_name": slug,
+                "document_title": f"{slug.title()} Notice",
+                "origin": "http://localhost:8765",
+            }
+            data = f"Help desk location: The help desk is by the {entrance}.".encode()
+            assert (
+                await client.post(
+                    f"/onboarding/{slug}", params=params, headers=headers, content=data
+                )
+            ).status_code == 401
+            assert (
+                await client.post(
+                    f"/onboarding/{slug}",
+                    params=params,
+                    headers=headers,
+                    content=data,
+                    auth=other,
+                )
+            ).status_code == 403
+            created = await client.post(
+                f"/onboarding/{slug}",
+                params=params,
+                headers=headers,
+                content=data,
+                auth=own,
+            )
+            assert created.status_code == 201, created.text
+            assert created.json()["widget_url"].endswith(f"/hospitals/{slug}/widget")
+            assert created.json()["preview_url"].endswith(f"/preview/{slug}")
+
+        revised = b"Help desk location: The help desk is by the west entrance."
+        for slug in ("cedar", "unknown"):
+            rejected = await client.put(
+                f"/onboarding/{slug}",
+                params={"document_title": "Wrong tenant"},
+                headers=headers,
+                content=revised,
+                auth=maple,
+            )
+            assert rejected.status_code == 403
+        updated = await client.put(
+            "/onboarding/cedar",
+            params={"document_title": "Cedar Revised Notice"},
+            headers=headers,
+            content=revised,
+            auth=cedar,
+        )
+        assert updated.status_code == 200, updated.text
+        for slug, auth, title, entrance in (
+            ("cedar", cedar, "Cedar Revised Notice", "west entrance"),
+            ("maple", maple, "Maple Notice", "east lobby"),
+        ):
+            catalog = await client.get("/onboarding", auth=auth)
+            assert catalog.status_code == 200
+            assert [
+                (item["slug"], item["document_title"])
+                for item in catalog.json()["hospitals"]
+            ] == [(slug, title)]
+            answer = await client.post(
+                f"/hospitals/{slug}/questions",
+                json={"question": "Where is the help desk?"},
+            )
+            assert answer.json() == {
+                "answer": f"The help desk is by the {entrance}.",
+                "citation": f"{title} · Help desk location",
+            }
+
+
 async def _exercise_admin_hospital_list(
     database: Path, monkeypatch: pytest.MonkeyPatch, credentials: tuple[str, str]
 ) -> None:

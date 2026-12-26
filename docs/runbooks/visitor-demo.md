@@ -17,6 +17,20 @@ try {
 
 Open [local onboarding](http://127.0.0.1:8765/admin) and sign in using the browser prompt. By default, SQLite stores each hospital's active document under `data/local/visitor-demo.sqlite3`. For a fresh walkthrough, set `MEDINEXUS_DEMO_DB` to a separate local SQLite path before starting the demo.
 
+## Assign hospital admin accounts
+
+For the tenant-scoped rehearsal, copy the demo TOML to a local configuration file and set `MEDINEXUS_DEMO_CONFIG` to its path. Add a table mapping each login name to its hospital's widget ID. Use lowercase letters, digits, and single hyphens between words.
+
+```toml
+[tenant_admins]
+cedar-admin = "cedar-demo"
+maple-admin = "maple-demo"
+```
+
+Configure separate passwords of at least 16 characters in the server process through `MEDINEXUS_DEMO_TENANT_PASSWORD_CEDAR_ADMIN` and `MEDINEXUS_DEMO_TENANT_PASSWORD_MAPLE_ADMIN`. The suffix is the configured username in uppercase with hyphens replaced by underscores. Keep passwords out of the TOML and source control. Use a distinct password for each account. Sign in through separate browser sessions when testing both accounts.
+
+With a nonempty account table, only the configured tenant accounts can sign in. Each admin sees only their hospital's catalog entry, uses the assigned widget ID for the first upload, and can replace that hospital's active document. The API returns `403` for another hospital's upload or replacement. An empty account table retains the existing single-admin rehearsal setup. This account configuration is for a loopback synthetic demo. Production identity and deployment are separate milestones.
+
 ## Upload, preview and replace a notice
 
 1. Add Cedar using the widget ID `cedar-demo` and upload the [fictional Cedar notice](../../configs/demo/cedar-visitor-hours.html). Give it a citation title and choose one of the configured local preview origins.

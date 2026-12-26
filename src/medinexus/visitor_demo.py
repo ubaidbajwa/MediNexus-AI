@@ -79,6 +79,8 @@ class _FixtureConfig(BaseModel):
 _Origin = Annotated[
     str, Field(pattern=r"^http://(?:localhost|127\.0\.0\.1):[0-9]{1,5}$")
 ]
+_SLUG_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
+_TenantKey = Annotated[str, Field(pattern=_SLUG_PATTERN, max_length=40)]
 
 
 class _DemoConfig(BaseModel):
@@ -87,6 +89,7 @@ class _DemoConfig(BaseModel):
     allowed_origins: list[_Origin] = Field(min_length=1)
     admin_username: str = Field(min_length=1, max_length=64)
     fixture: _FixtureConfig
+    tenant_admins: dict[_TenantKey, _TenantKey] = Field(default_factory=dict)
 
 
 with Path(getenv("MEDINEXUS_DEMO_CONFIG", "configs/visitor-demo.toml")).open(
@@ -114,14 +117,27 @@ _FORMATS = {
     "text/html": DocumentFormat.HTML,
     "application/pdf": DocumentFormat.PDF,
 }
-_Slug = Annotated[str, PathParam(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", max_length=40)]
+_Slug = Annotated[str, PathParam(pattern=_SLUG_PATTERN, max_length=40)]
 _Label = Annotated[str, Query(min_length=1, max_length=100)]
 _LOGIN = HTTPBasic(realm="MediNexus local onboarding")
 
 
 def _require_admin(
     credentials: Annotated[HTTPBasicCredentials, Depends(_LOGIN)],
-) -> None:
+) -> str | None:
+    if _CONFIG.tenant_admins:
+        slug = _CONFIG.tenant_admins.get(credentials.username)
+        if slug is not None:
+            suffix = credentials.username.upper().replace("-", "_")
+            password = getenv(f"MEDINEXUS_DEMO_TENANT_PASSWORD_{suffix}")
+            if (
+                password
+                and len(password) >= 16
+                and compare_digest(credentials.password.encode(), password.encode())
+            ):
+                return slug
+        raise _invalid_admin_login()
+
     password = getenv("MEDINEXUS_DEMO_ADMIN_PASSWORD")
     if not password or len(password) < 16:
         raise HTTPException(
@@ -132,11 +148,24 @@ def _require_admin(
     )
     password_matches = compare_digest(credentials.password.encode(), password.encode())
     if not (user_matches and password_matches):
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid admin login.",
-            headers={"WWW-Authenticate": 'Basic realm="MediNexus local onboarding"'},
-        )
+        raise _invalid_admin_login()
+    return None
+
+
+def _invalid_admin_login() -> HTTPException:
+    return HTTPException(
+        status_code=401,
+        detail="Invalid admin login.",
+        headers={"WWW-Authenticate": f'Basic realm="{_LOGIN.realm}"'},
+    )
+
+
+_AdminScope = Annotated[str | None, Depends(_require_admin)]
+
+
+def _require_hospital_scope(admin_scope: str | None, slug: str) -> None:
+    if admin_scope is not None and admin_scope != slug:
+        raise HTTPException(status_code=403, detail="Hospital is outside your scope.")
 
 
 def _check_upload_origin(request: Request) -> None:
@@ -208,8 +237,8 @@ def widget_script() -> FileResponse:
     )
 
 
-@app.get("/admin", response_class=HTMLResponse, dependencies=[Depends(_require_admin)])
-def onboarding_screen() -> HTMLResponse:
+@app.get("/admin", response_class=HTMLResponse)
+def onboarding_screen(admin_scope: _AdminScope) -> HTMLResponse:
     options = "".join(
         f'<option value="{origin}">{origin}</option>'
         for origin in _CONFIG.allowed_origins
@@ -217,7 +246,8 @@ def onboarding_screen() -> HTMLResponse:
     return HTMLResponse(
         (_ASSETS / "admin.html")
         .read_text(encoding="utf-8")
-        .replace("<!-- allowed-origins -->", options),
+        .replace("<!-- allowed-origins -->", options)
+        .replace("__ASSIGNED_HOSPITAL__", admin_scope or ""),
         headers={
             **_HEADERS,
             "Content-Security-Policy": (
@@ -241,8 +271,10 @@ def ask(request: Question) -> dict[str, str | None]:
     return _answer_indexed(_DEFAULT, request.question, request.language)
 
 
-@app.get("/onboarding", dependencies=[Depends(_require_admin)])
-def onboarding_catalog(response: Response) -> dict[str, list[dict[str, str]]]:
+@app.get("/onboarding")
+def onboarding_catalog(
+    response: Response, admin_scope: _AdminScope
+) -> dict[str, list[dict[str, str]]]:
     response.headers.update(_HEADERS)
     return {
         "hospitals": [
@@ -253,12 +285,12 @@ def onboarding_catalog(response: Response) -> dict[str, list[dict[str, str]]]:
                     hospital.slug, hospital.origin, hospital.document_sha256
                 ),
             }
-            for hospital in _INDEX.list_hospitals()
+            for hospital in _INDEX.list_hospitals(admin_scope)
         ]
     }
 
 
-@app.post("/onboarding/{slug}", status_code=201, dependencies=[Depends(_require_admin)])
+@app.post("/onboarding/{slug}", status_code=201)
 def onboard_hospital(
     request: Request,
     slug: _Slug,
@@ -266,7 +298,9 @@ def onboard_hospital(
     document_title: _Label,
     origin: Annotated[str, Query(max_length=40)],
     data: Annotated[bytes, Body(media_type="text/plain")],
+    admin_scope: _AdminScope,
 ) -> dict[str, str]:
+    _require_hospital_scope(admin_scope, slug)
     _check_upload_origin(request)
     if origin not in _ORIGINS:
         raise HTTPException(status_code=422, detail="Origin is not configured.")
@@ -276,13 +310,15 @@ def onboard_hospital(
     return _onboarding_result(slug, indexed.origin, indexed.document.fingerprint.sha256)
 
 
-@app.put("/onboarding/{slug}", dependencies=[Depends(_require_admin)])
+@app.put("/onboarding/{slug}")
 def replace_document(
     request: Request,
     slug: _Slug,
     document_title: _Label,
     data: Annotated[bytes, Body(media_type="text/plain")],
+    admin_scope: _AdminScope,
 ) -> dict[str, str]:
+    _require_hospital_scope(admin_scope, slug)
     _check_upload_origin(request)
     previous = _INDEX.get(slug)
     if previous is None:
