@@ -14,6 +14,7 @@ def test_standalone_preview_embeds_only_its_own_widget() -> None:
         parent = client.get("/")
         assert parent.status_code == 200
         assert 'src="/hospitals/cedar/widget"' in parent.text
+        assert 'sandbox="allow-scripts allow-same-origin allow-forms"' in parent.text
         assert "frame-src 'self'" in parent.headers["Content-Security-Policy"]
         widget = client.get("/hospitals/cedar/widget")
         assert widget.headers["Content-Security-Policy"].endswith(
