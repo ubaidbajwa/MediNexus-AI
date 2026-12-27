@@ -18,17 +18,32 @@ class _SyntheticCatalog(SupabaseVisitorCatalog):
                 _Row(
                     title="Cedar",
                     heading="Help desk location",
-                    body="West.",
+                    body="West. || Maghribi darwaze ke paas hai.",
                     page_number=2,
-                )
+                ),
+                _Row(
+                    title="Cedar FAQ",
+                    heading="Visitor badges",
+                    body=(
+                        "Collect visitor badges. || "
+                        "Visitor badge security desk se lein."
+                    ),
+                    page_number=None,
+                ),
             ]
         return [
             _Row(
                 title="Maple",
                 heading="Appointment desk",
-                body="First floor.",
+                body="First floor. || Appointment desk pehli manzil par hai.",
                 page_number=None,
-            )
+            ),
+            _Row(
+                title="Maple",
+                heading="Help desk location",
+                body="East lobby. || Help desk east lobby ke samne hai.",
+                page_number=None,
+            ),
         ]
 
 
@@ -59,6 +74,70 @@ def test_supabase_staging_routes_preserve_citations_and_tenant_scope() -> None:
         )
         assert client.post("/upload").status_code == 404
         assert client.get("/admin").status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("tenant", "question", "language", "answer", "citation"),
+    [
+        (
+            "cedar",
+            "Help desk kidhar hai?",
+            "ur-Latn",
+            "Maghribi darwaze ke paas hai.",
+            "Cedar · Help desk location · Page 2",
+        ),
+        (
+            "maple",
+            "Help desk kis taraf hai?",
+            "ur-Latn",
+            "Help desk east lobby ke samne hai.",
+            "Maple · Help desk location",
+        ),
+        (
+            "cedar",
+            "Mehman ka pass kahan se milega?",
+            "ur-Latn",
+            "Visitor badge security desk se lein.",
+            "Cedar FAQ · Visitor badges",
+        ),
+        (
+            "maple",
+            "Which floor is the appointment desk on?",
+            "en",
+            "First floor.",
+            "Maple · Appointment desk",
+        ),
+        (
+            "maple",
+            "Booking counter kis manzil par hai?",
+            "ur-Latn",
+            "Appointment desk pehli manzil par hai.",
+            "Maple · Appointment desk",
+        ),
+        ("cedar", "Booking counter kis manzil par hai?", "ur-Latn", None, None),
+        ("maple", "Visitor badge kidhar milega?", "ur-Latn", None, None),
+        ("maple", "ICU booking counter kis manzil par hai?", "ur-Latn", None, None),
+    ],
+)
+def test_bilingual_catalog_paraphrases(
+    tenant: Tenant,
+    question: str,
+    language: str,
+    answer: str | None,
+    citation: str | None,
+) -> None:
+    catalog = _SyntheticCatalog("https://staging.supabase.co", "sb_secret_placeholder")
+    with TestClient(create_app(_ORIGIN, standalone=True, catalog=catalog)) as client:
+        result = client.post(
+            f"/hospitals/{tenant}/questions",
+            json={"question": question, "language": language},
+        )
+    assert result.status_code == 200
+    assert result.json() == {
+        "answer": answer
+        or "Available hospital documents se is jawab ki tasdeeq nahi ho saki.",
+        "citation": citation,
+    }
 
 
 def test_standalone_preview_embeds_only_its_own_widget() -> None:
