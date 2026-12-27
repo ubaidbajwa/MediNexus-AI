@@ -7,7 +7,7 @@ from os import getenv
 from pathlib import Path
 from uuid import uuid5
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 
 from medinexus.api.error_handlers import register_error_handlers
@@ -21,6 +21,7 @@ from medinexus.visitor_demo import (
     widget_script,
 )
 from medinexus.visitor_onboarding import index_hospital
+from medinexus.visitor_supabase import SupabaseVisitorCatalog, VisitorCatalogUnavailable
 
 _NOTICE = Path(__file__).with_name("visitor_widget") / "cedar-pilot-notice.pdf"
 _PREVIEW = Path(__file__).resolve().parents[2] / "deploy/visitor/index.html"
@@ -28,7 +29,10 @@ _SYNTHETIC_PASSAGE = "Help desk location: The help desk is by the west entrance.
 
 
 def create_app(
-    parent_origin: str | None = None, *, standalone: bool = False
+    parent_origin: str | None = None,
+    *,
+    standalone: bool = False,
+    catalog: SupabaseVisitorCatalog | None = None,
 ) -> FastAPI:
     """Serve the Cedar fixture and admit one exact HTTPS iframe parent origin."""
     if parent_origin is None:
@@ -78,7 +82,25 @@ def create_app(
 
     @app.post("/hospitals/cedar/questions")
     def ask(question: Question) -> dict[str, str | None]:
+        if catalog is not None:
+            try:
+                return catalog.answer("cedar", question.question, question.language)
+            except VisitorCatalogUnavailable:
+                raise HTTPException(status_code=503) from None
         return _answer_indexed(notice, question.question, question.language)
+
+    if catalog is not None:
+
+        @app.get("/hospitals/maple/widget")
+        def maple_widget() -> FileResponse:
+            return widget()
+
+        @app.post("/hospitals/maple/questions")
+        def ask_maple(question: Question) -> dict[str, str | None]:
+            try:
+                return catalog.answer("maple", question.question, question.language)
+            except VisitorCatalogUnavailable:
+                raise HTTPException(status_code=503) from None
 
     if standalone:
 
@@ -87,6 +109,8 @@ def create_app(
             markup = _PREVIEW.read_text(encoding="utf-8").replace(
                 "__MEDINEXUS_WIDGET_ORIGIN__", ""
             )
+            if catalog is not None:
+                markup = markup.replace("</html>", _MAPLE_FRAME + "</html>")
             return HTMLResponse(
                 markup,
                 headers={
@@ -100,3 +124,10 @@ def create_app(
             )
 
     return app
+
+
+_MAPLE_FRAME = """<h2>Fictional Maple Hospital</h2>
+<iframe title="Maple Hospital visitor assistant"
+        sandbox="allow-scripts allow-same-origin allow-forms"
+        src="/hospitals/maple/widget"></iframe>
+"""

@@ -4,9 +4,61 @@ import pytest
 from fastapi.testclient import TestClient
 
 from medinexus.visitor_pilot import create_app
+from medinexus.visitor_supabase import SupabaseVisitorCatalog, Tenant, _Row
 
 _ORIGIN = "https://cedar-example.vercel.app"
 _QUESTIONS = "/hospitals/cedar/questions"
+
+
+class _SyntheticCatalog(SupabaseVisitorCatalog):
+    def _search(self, tenant: Tenant, vector: list[int]) -> list[_Row]:
+        assert len(vector) == 384 and any(vector)
+        if tenant == "cedar":
+            return [
+                _Row(
+                    title="Cedar",
+                    heading="Help desk location",
+                    body="West.",
+                    page_number=2,
+                )
+            ]
+        return [
+            _Row(
+                title="Maple",
+                heading="Appointment desk",
+                body="First floor.",
+                page_number=None,
+            )
+        ]
+
+
+def test_supabase_staging_routes_preserve_citations_and_tenant_scope() -> None:
+    catalog = _SyntheticCatalog("https://staging.supabase.co", "sb_secret_placeholder")
+    with TestClient(create_app(_ORIGIN, standalone=True, catalog=catalog)) as client:
+        maple = "/hospitals/maple/questions"
+        assert 'src="/hospitals/maple/widget"' in client.get("/").text
+        assert client.get("/hospitals/maple/widget").status_code == 200
+        assert client.post(
+            _QUESTIONS, json={"question": "Where is the help desk location?"}
+        ).json() == {
+            "answer": "West.",
+            "citation": "Cedar · Help desk location · Page 2",
+        }
+        query = {"question": "Where is the appointment desk?"}
+        assert client.post(maple, json=query).json() == {
+            "answer": "First floor.",
+            "citation": "Maple · Appointment desk",
+        }
+        isolated = client.post(_QUESTIONS, json=query)
+        assert isolated.json()["citation"] is None
+        assert (
+            client.post(
+                maple, json={"question": "Where is the parking garage?"}
+            ).json()["citation"]
+            is None
+        )
+        assert client.post("/upload").status_code == 404
+        assert client.get("/admin").status_code == 404
 
 
 def test_standalone_preview_embeds_only_its_own_widget() -> None:
