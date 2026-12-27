@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from medinexus.visitor_pilot import create_app
 
-_ORIGIN = "https://cedar-example.hostingersite.com"
+_ORIGIN = "https://cedar-example.vercel.app"
 _QUESTIONS = "/hospitals/cedar/questions"
 
 
@@ -62,10 +62,10 @@ def test_visitor_pilot_keeps_private_routes_and_input_out_of_responses() -> None
     "origin",
     [
         "",
-        "http://cedar-example.hostingersite.com",
-        "https://cedar-example.hostingersite.com/",
-        "https://cedar-example.hostingersite.com.evil.example",
-        "https://*.hostingersite.com",
+        "http://cedar-example.vercel.app",
+        "https://cedar-example.vercel.app/",
+        "https://cedar-example.vercel.app.evil.example",
+        "https://*.vercel.app",
     ],
 )
 def test_visitor_pilot_rejects_nonexact_parent_origin(origin: str) -> None:

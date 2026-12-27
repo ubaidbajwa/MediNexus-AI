@@ -25,8 +25,8 @@ def create_app(parent_origin: str | None = None) -> FastAPI:
     """Serve the Cedar fixture and admit one exact HTTPS iframe parent origin."""
     if parent_origin is None:
         parent_origin = getenv("MEDINEXUS_PILOT_PARENT_ORIGIN", "")
-    if not re.fullmatch(r"https://[a-z0-9-]+\.hostingersite\.com", parent_origin):
-        raise ValueError("Pilot requires one exact HTTPS Hostinger temporary origin.")
+    if not re.fullmatch(r"https://[a-z0-9-]+\.vercel\.app", parent_origin):
+        raise ValueError("Pilot requires one exact HTTPS Vercel origin.")
 
     notice = index_hospital(
         "cedar",
