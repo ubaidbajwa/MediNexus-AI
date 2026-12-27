@@ -1,11 +1,40 @@
 """Project the existing FAQ concept encoder into pgvector's staging dimension."""
 
+import re
 from collections.abc import Iterable
 from hashlib import sha256
 
 from medinexus.knowledge.document_answers import _embed, _terms
 
 _DIMENSIONS = 384
+_VISITOR_PARAPHRASES = (
+    (re.compile(r"help desk (?:kahan|kidhar|kis taraf) hai"), "help desk location"),
+    (
+        re.compile(
+            r"which floor is the appointment desk on"
+            r"|appointment book karne wala counter kahan hai"
+            r"|(?:appointment desk|booking counter) kis manzil par hai"
+        ),
+        "appointment desk",
+    ),
+    (
+        re.compile(
+            r"where do visitors collect their badges"
+            r"|mehman ka pass kahan se milega"
+            r"|visitor badge (?:kahan se lein|kidhar milega)"
+        ),
+        "visitor badges",
+    ),
+)
+
+
+def normalize_pilot_question(question: str) -> str:
+    """Normalize complete visitor paraphrases without dropping extra context."""
+    normalized = " ".join(question.casefold().split()).rstrip("?.!").rstrip()
+    for pattern, heading in _VISITOR_PARAPHRASES:
+        if pattern.fullmatch(normalized):
+            return heading
+    return question
 
 
 def concept_vector(concepts: Iterable[str]) -> list[int]:

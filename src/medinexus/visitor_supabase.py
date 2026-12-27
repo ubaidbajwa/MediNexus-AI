@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from medinexus.knowledge.document_answers import DocumentChunk, retrieve_passage
 from medinexus.knowledge.grounded_generation import AnswerLanguage, approved_wording
-from medinexus.knowledge.pilot_vectors import query_vector
+from medinexus.knowledge.pilot_vectors import normalize_pilot_question, query_vector
 
 Tenant = Literal["cedar", "maple"]
 _MAX_RESPONSE = 16_384
@@ -77,6 +77,7 @@ class SupabaseVisitorCatalog:
             ),
             "citation": None,
         }
+        question = normalize_pilot_question(question)
         vector = query_vector(question)
         if not any(vector):
             return fallback
