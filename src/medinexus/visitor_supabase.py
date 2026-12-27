@@ -1,0 +1,95 @@
+"""Server-only reader for the synthetic Supabase visitor catalog."""
+
+import re
+from http.client import HTTPException as TransportError
+from http.client import HTTPSConnection
+from json import dumps
+from os import getenv
+from typing import Literal
+
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
+
+from medinexus.knowledge.document_answers import DocumentChunk, retrieve_passage
+from medinexus.knowledge.grounded_generation import AnswerLanguage, approved_wording
+from medinexus.knowledge.pilot_vectors import query_vector
+
+Tenant = Literal["cedar", "maple"]
+_MAX_RESPONSE = 16_384
+
+
+class _Row(BaseModel):
+    title: str = Field(min_length=1, max_length=100)
+    heading: str = Field(min_length=1, max_length=80)
+    body: str = Field(min_length=1, max_length=500)
+    page_number: int | None = Field(ge=1)
+
+
+_ROWS = TypeAdapter(list[_Row])
+
+
+class VisitorCatalogUnavailable(RuntimeError):
+    """The staging catalog could not fulfill a bounded server request."""
+
+
+class SupabaseVisitorCatalog:
+    def __init__(self, origin: str, secret: str) -> None:
+        match = re.fullmatch(r"https://([a-z0-9]+\.supabase\.co)", origin)
+        if not match or not re.fullmatch(r"sb_secret_[A-Za-z0-9_-]+", secret):
+            raise ValueError("Invalid staging Supabase configuration.")
+        self._host = match[1]
+        self._secret = secret
+
+    @classmethod
+    def from_environment(cls) -> "SupabaseVisitorCatalog | None":
+        origin = getenv("MEDINEXUS_SUPABASE_URL")
+        secret = getenv("MEDINEXUS_SUPABASE_SECRET_KEY")
+        if origin is None and secret is None:
+            return None
+        return cls(origin or "", secret or "")
+
+    def _search(self, tenant: Tenant, vector: list[int]) -> list[_Row]:
+        connection = HTTPSConnection(self._host, timeout=4)
+        try:
+            connection.request(
+                "POST",
+                "/rest/v1/rpc/medinexus_pilot_search",
+                body=dumps({"pilot_tenant": tenant, "query_vector": str(vector)}),
+                headers={"apikey": self._secret, "Content-Type": "application/json"},
+            )
+            response = connection.getresponse()
+            payload = response.read(_MAX_RESPONSE + 1)
+            if response.status != 200 or len(payload) > _MAX_RESPONSE:
+                raise VisitorCatalogUnavailable("Visitor catalog request failed.")
+            return _ROWS.validate_json(payload, strict=True)
+        except (OSError, TransportError, ValidationError):
+            raise VisitorCatalogUnavailable("Visitor catalog request failed.") from None
+        finally:
+            connection.close()
+
+    def answer(
+        self, tenant: Tenant, question: str, language: AnswerLanguage
+    ) -> dict[str, str | None]:
+        fallback = {
+            "answer": (
+                "Available hospital documents se is jawab ki tasdeeq nahi ho saki."
+                if language == "ur-Latn"
+                else "I couldn't verify that from the available hospital documents."
+            ),
+            "citation": None,
+        }
+        vector = query_vector(question)
+        if not any(vector):
+            return fallback
+        rows = self._search(tenant, vector)
+        chunks = tuple(DocumentChunk(r.heading, r.body, r.page_number) for r in rows)
+        passage = retrieve_passage(question, chunks, language=language)
+        if passage is None:
+            return fallback
+        answer = approved_wording(passage.text, language)
+        if not answer:
+            return fallback
+        row = rows[chunks.index(passage)]
+        citation = f"{row.title} · {row.heading}"
+        if row.page_number is not None:
+            citation += f" · Page {row.page_number}"
+        return {"answer": answer, "citation": citation}
