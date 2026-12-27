@@ -5,7 +5,7 @@ from os import getenv
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 
 from medinexus.api.error_handlers import register_error_handlers
 from medinexus.api.middleware.body_limit import RequestBodyLimitMiddleware
@@ -19,9 +19,12 @@ from medinexus.visitor_demo import (
 from medinexus.visitor_onboarding import index_hospital
 
 _NOTICE = Path(__file__).with_name("visitor_widget") / "cedar-pilot-notice.pdf"
+_PREVIEW = Path(__file__).resolve().parents[2] / "deploy/visitor/index.html"
 
 
-def create_app(parent_origin: str | None = None) -> FastAPI:
+def create_app(
+    parent_origin: str | None = None, *, standalone: bool = False
+) -> FastAPI:
     """Serve the Cedar fixture and admit one exact HTTPS iframe parent origin."""
     if parent_origin is None:
         parent_origin = getenv("MEDINEXUS_PILOT_PARENT_ORIGIN", "")
@@ -48,12 +51,31 @@ def create_app(parent_origin: str | None = None) -> FastAPI:
 
     @app.get("/hospitals/cedar/widget")
     def widget() -> FileResponse:
-        response = _widget_page(notice.origin)
+        response = _widget_page("'self'" if standalone else notice.origin)
         response.headers["X-Robots-Tag"] = "noindex, nofollow"
         return response
 
     @app.post("/hospitals/cedar/questions")
     def ask(question: Question) -> dict[str, str | None]:
         return _answer_indexed(notice, question.question, question.language)
+
+    if standalone:
+
+        @app.get("/", response_class=HTMLResponse)
+        def preview() -> HTMLResponse:
+            markup = _PREVIEW.read_text(encoding="utf-8").replace(
+                "__MEDINEXUS_WIDGET_ORIGIN__", ""
+            )
+            return HTMLResponse(
+                markup,
+                headers={
+                    "Content-Security-Policy": (
+                        "default-src 'none'; frame-src 'self'; "
+                        "style-src 'unsafe-inline'; frame-ancestors 'none'; "
+                        "base-uri 'none'"
+                    ),
+                    "X-Robots-Tag": "noindex, nofollow",
+                },
+            )
 
     return app

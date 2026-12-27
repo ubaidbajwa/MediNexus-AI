@@ -26,6 +26,9 @@ embeddings = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/medinexus"]
 
+[tool.vercel]
+entrypoint = "staging:app"
+
 [tool.ruff]
 target-version = "py312"
 line-length = 88

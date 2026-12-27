@@ -9,6 +9,18 @@ _ORIGIN = "https://cedar-example.vercel.app"
 _QUESTIONS = "/hospitals/cedar/questions"
 
 
+def test_standalone_preview_embeds_only_its_own_widget() -> None:
+    with TestClient(create_app(_ORIGIN, standalone=True)) as client:
+        parent = client.get("/")
+        assert parent.status_code == 200
+        assert 'src="/hospitals/cedar/widget"' in parent.text
+        assert "frame-src 'self'" in parent.headers["Content-Security-Policy"]
+        widget = client.get("/hospitals/cedar/widget")
+        assert widget.headers["Content-Security-Policy"].endswith(
+            "frame-ancestors 'self'"
+        )
+
+
 def test_visitor_pilot_answers_and_frames_only_on_approved_origin() -> None:
     with TestClient(create_app(_ORIGIN)) as client:
         response = client.get("/hospitals/cedar/widget")
