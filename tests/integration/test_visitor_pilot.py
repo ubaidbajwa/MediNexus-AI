@@ -19,6 +19,11 @@ def test_standalone_preview_embeds_only_its_own_widget() -> None:
         assert widget.headers["Content-Security-Policy"].endswith(
             "frame-ancestors 'self'"
         )
+        question = {"question": "Where is the help desk location?"}
+        answer = client.post(_QUESTIONS, json=question)
+        assert answer.status_code == 200
+        with TestClient(create_app(_ORIGIN)) as pdf_app:
+            assert answer.json() == pdf_app.post(_QUESTIONS, json=question).json()
 
 
 def test_visitor_pilot_answers_and_frames_only_on_approved_origin() -> None:

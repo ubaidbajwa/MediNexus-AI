@@ -1,15 +1,19 @@
 """Visitor-only service for the synthetic HTTPS staging pilot."""
 
 import re
+from dataclasses import replace
+from hashlib import sha256
 from os import getenv
 from pathlib import Path
+from uuid import uuid5
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, HTMLResponse
 
 from medinexus.api.error_handlers import register_error_handlers
 from medinexus.api.middleware.body_limit import RequestBodyLimitMiddleware
-from medinexus.knowledge.documents import DocumentFormat
+from medinexus.knowledge.document_answers import build_chunks
+from medinexus.knowledge.documents import ContentFingerprint, DocumentFormat
 from medinexus.visitor_demo import (
     Question,
     _answer_indexed,
@@ -20,6 +24,7 @@ from medinexus.visitor_onboarding import index_hospital
 
 _NOTICE = Path(__file__).with_name("visitor_widget") / "cedar-pilot-notice.pdf"
 _PREVIEW = Path(__file__).resolve().parents[2] / "deploy/visitor/index.html"
+_SYNTHETIC_PASSAGE = "Help desk location: The help desk is by the west entrance."
 
 
 def create_app(
@@ -31,16 +36,32 @@ def create_app(
     if not re.fullmatch(r"https://[a-z0-9-]+\.vercel\.app", parent_origin):
         raise ValueError("Pilot requires one exact HTTPS Vercel origin.")
 
+    pdf_bytes = _NOTICE.read_bytes()
     notice = index_hospital(
         "cedar",
         "Fictional Cedar Hospital",
         "Cedar Pilot Notice",
         parent_origin,
-        _NOTICE.read_bytes(),
-        DocumentFormat.PDF,
+        _SYNTHETIC_PASSAGE.encode() if standalone else pdf_bytes,
+        DocumentFormat.TEXT if standalone else DocumentFormat.PDF,
     )
     if notice is None:
         raise RuntimeError("Synthetic pilot notice could not be indexed.")
+    if standalone:
+        # The bundled fixture's page anchor is checked against the source PDF in tests.
+        # Serverless startup does not need to launch the PDF parser subprocess.
+        fingerprint = ContentFingerprint(
+            sha256=sha256(pdf_bytes).hexdigest(), size_bytes=len(pdf_bytes)
+        )
+        notice = replace(
+            notice,
+            document=replace(
+                notice.document,
+                version_id=uuid5(notice.document.document_id, fingerprint.sha256),
+                fingerprint=fingerprint,
+            ),
+            chunks=build_chunks(((_SYNTHETIC_PASSAGE, 2),)),
+        )
 
     app = FastAPI(
         docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False
