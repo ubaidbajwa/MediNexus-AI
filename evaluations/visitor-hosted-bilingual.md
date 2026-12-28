@@ -98,3 +98,47 @@ The three phrases are now covered by full-question normalization and count as re
 | Former holdout asks | 14 | 1.244 s | 1.767 s | 1.360 s | 2.002 s |
 
 First Ask took **2.429 s**, compared with **2.877 s** previously. Both runs used the same browser timing boundary. The subsequent asks were slower in the rerun. One sequential run per deployment does not establish the cause, and server cold-start state was unverified.
+
+### Independent phrasing on the unchanged Preview
+
+The [independent fixture](visitor-independent-phrasing.json) was frozen before the first browser request. It contains five English and five Roman Urdu prompts, each sent to both tenants. Its pre-run and post-run SHA-256 matched (`7385fa3b3e699ec343df5fc15d2e5664eb3ac510bef86b1060af625e98066301`). Run `node scripts/vercel-visitor-eval.mjs --independent` to append these checks to the existing 46-case plan. The test reused the same protected deployment and did not change retrieval or seed data.
+
+| Suite | Cited | Unsupported fallback | Tenant-isolation fallback | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline | 16/16 | 8/8 | 8/8 | 32/32 |
+| Additional regressions | 6/6 | 4/4 | 4/4 | 14/14 |
+| Frozen independent set | 0/8 | 8/8 | 4/4 | 12/20 |
+
+Each language passed 6/10 independent checks. All eight expected citations instead produced the correct-language fallback with an empty citation. The misses covered help desk at both hospitals and each tenant’s exclusive topic (Cedar badges and Maple appointment desk). No unsupported or wrong-tenant question received a cited answer. The admin, onboarding, and upload probes all returned the application’s Not Found response.
+
+| Browser timing scope | Samples | Previous p50 | Repeat p50 | Previous p95 | Repeat p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Subsequent baseline asks | 31 | 1.805 s | 1.354 s | 2.055 s | 1.826 s |
+| Additional regression asks | 14 | 1.767 s | 1.371 s | 2.002 s | 2.091 s |
+| Frozen independent asks | 20 | — | 2.002 s | — | 2.689 s |
+| Frozen independent English asks | 10 | — | 1.818 s | — | 2.481 s |
+| Frozen independent Roman Urdu asks | 10 | — | 2.289 s | — | 2.917 s |
+
+First Ask was **2.103 s** (previously **2.429 s**). Baseline p95 improved on the unchanged deployment, while additional-regression p95 rose by 89 ms. Browser timings include automation overhead. The independent set ran after the regressions and mixed new phrasing with a different execution position, so the timing difference cannot be attributed to language or retrieval alone.
+
+### Frozen-phrasing citation regression rerun
+
+The [fixed protected Preview](https://medinexus-widget-staging-ctsnx7hjx-persona-8a22.vercel.app/) passed **66/66** checks with the same prompts and expectations. The full-question normalization rules cover the six answerable English and Roman Urdu prompts that produced eight citation misses. The existing confidence thresholds, tenant scoping, and database call count were retained. The frozen prompts now exercise regression coverage for the phrasing used in the fix.
+
+| Suite | Cited | Unsupported fallback | Tenant-isolation fallback | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline | 16/16 | 8/8 | 8/8 | 32/32 |
+| Additional regressions | 6/6 | 4/4 | 4/4 | 14/14 |
+| Frozen phrasing | 8/8 | 8/8 | 4/4 | 20/20 |
+
+Frozen-set citations improved from 0/8 to 8/8, with four per language. Cedar help-desk citations retained page 2. All unsupported and wrong-tenant inquiries returned the expected uncited fallback. Admin, onboarding, and upload probes returned the application’s Not Found response.
+
+| Browser timing scope | Samples | Previous p50 | Fixed p50 | Previous p95 | Fixed p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Subsequent baseline asks | 31 | 1.354 s | 1.691 s | 1.826 s | 2.039 s |
+| Additional regression asks | 14 | 1.371 s | 1.756 s | 2.091 s | 2.279 s |
+| Frozen-phrasing asks | 20 | 2.002 s | 1.555 s | 2.689 s | 2.151 s |
+| Frozen-phrasing English asks | 10 | 1.818 s | 1.492 s | 2.481 s | 1.742 s |
+| Frozen-phrasing Roman Urdu asks | 10 | 2.289 s | 1.712 s | 2.917 s | 2.430 s |
+
+First Ask took **2.146 s**, previously **2.103 s**. The frozen set was faster in this run and the two earlier groups were slower. The measurements come from sequential browser runs and include browser automation overhead, which limits attribution to the retrieval change.

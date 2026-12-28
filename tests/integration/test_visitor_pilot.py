@@ -149,6 +149,72 @@ def test_supabase_staging_routes_preserve_citations_and_tenant_scope() -> None:
         ("cedar", "Booking counter kahan hai?", "ur-Latn", None, None),
         ("maple", "ICU booking counter kahan hai?", "ur-Latn", None, None),
         ("cedar", "Emergency help desk location bata dein?", "ur-Latn", None, None),
+        (
+            "cedar",
+            "Where should visitors go for the help desk?",
+            "en",
+            "West.",
+            "Cedar · Help desk location · Page 2",
+        ),
+        (
+            "maple",
+            "Where should visitors go for the help desk?",
+            "en",
+            "East lobby.",
+            "Maple · Help desk location",
+        ),
+        (
+            "maple",
+            "Which floor has the booking desk?",
+            "en",
+            "First floor.",
+            "Maple · Appointment desk",
+        ),
+        (
+            "cedar",
+            "Where do I collect a visitor pass?",
+            "en",
+            "Collect visitor badges.",
+            "Cedar FAQ · Visitor badges",
+        ),
+        (
+            "cedar",
+            "Help desk ka rasta bata sakte hain?",
+            "ur-Latn",
+            "Maghribi darwaze ke paas hai.",
+            "Cedar · Help desk location · Page 2",
+        ),
+        (
+            "maple",
+            "Help desk ka rasta bata sakte hain?",
+            "ur-Latn",
+            "Help desk east lobby ke samne hai.",
+            "Maple · Help desk location",
+        ),
+        (
+            "maple",
+            "Booking desk tak kaise pohanchun?",
+            "ur-Latn",
+            "Appointment desk pehli manzil par hai.",
+            "Maple · Appointment desk",
+        ),
+        (
+            "cedar",
+            "Mehmanon ko visitor pass kahan milta hai?",
+            "ur-Latn",
+            "Visitor badge security desk se lein.",
+            "Cedar FAQ · Visitor badges",
+        ),
+        ("cedar", "Booking desk tak kaise pohanchun?", "ur-Latn", None, None),
+        ("maple", "Mehmanon ko visitor pass kahan milta hai?", "ur-Latn", None, None),
+        ("maple", "Which floor has the ICU booking desk?", "en", None, None),
+        (
+            "cedar",
+            "Emergency help desk ka rasta bata sakte hain?",
+            "ur-Latn",
+            None,
+            None,
+        ),
     ],
 )
 def test_bilingual_catalog_paraphrases(
@@ -167,7 +233,11 @@ def test_bilingual_catalog_paraphrases(
     assert result.status_code == 200
     assert result.json() == {
         "answer": answer
-        or "Available hospital documents se is jawab ki tasdeeq nahi ho saki.",
+        or (
+            "Available hospital documents se is jawab ki tasdeeq nahi ho saki."
+            if language == "ur-Latn"
+            else "I couldn't verify that from the available hospital documents."
+        ),
         "citation": citation,
     }
 
