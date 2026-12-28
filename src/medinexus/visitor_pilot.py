@@ -102,6 +102,17 @@ def create_app(
             except VisitorCatalogUnavailable:
                 raise HTTPException(status_code=503) from None
 
+        @app.get("/hospitals/birch/widget")
+        def birch_widget() -> FileResponse:
+            return widget()
+
+        @app.post("/hospitals/birch/questions")
+        def ask_birch(question: Question) -> dict[str, str | None]:
+            try:
+                return catalog.answer("birch", question.question, question.language)
+            except VisitorCatalogUnavailable:
+                raise HTTPException(status_code=503) from None
+
     if standalone:
 
         @app.get("/", response_class=HTMLResponse)
@@ -110,7 +121,7 @@ def create_app(
                 "__MEDINEXUS_WIDGET_ORIGIN__", ""
             )
             if catalog is not None:
-                markup = markup.replace("</html>", _MAPLE_FRAME + "</html>")
+                markup = markup.replace("</html>", _CATALOG_FRAMES + "</html>")
             return HTMLResponse(
                 markup,
                 headers={
@@ -126,8 +137,12 @@ def create_app(
     return app
 
 
-_MAPLE_FRAME = """<h2>Fictional Maple Hospital</h2>
+_CATALOG_FRAMES = """<h2>Fictional Maple Hospital</h2>
 <iframe title="Maple Hospital visitor assistant"
         sandbox="allow-scripts allow-same-origin allow-forms"
         src="/hospitals/maple/widget"></iframe>
+<h2>Fictional Birch Hospital</h2>
+<iframe title="Birch Hospital visitor assistant"
+        sandbox="allow-scripts allow-same-origin allow-forms"
+        src="/hospitals/birch/widget"></iframe>
 """

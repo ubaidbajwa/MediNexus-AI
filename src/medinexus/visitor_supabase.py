@@ -9,12 +9,45 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
-from medinexus.knowledge.document_answers import DocumentChunk, retrieve_passage
+from medinexus.knowledge.document_answers import (
+    DocumentChunk,
+    PassageScorer,
+    _terms,
+    retrieve_passage,
+)
 from medinexus.knowledge.grounded_generation import AnswerLanguage, approved_wording
 from medinexus.knowledge.pilot_vectors import normalize_pilot_question, query_vector
 
-Tenant = Literal["cedar", "maple"]
+Tenant = Literal["cedar", "maple", "birch"]
 _MAX_RESPONSE = 16_384
+_PASSAGE_CONTEXT = {
+    "Help desk location": (
+        "Visitor information and wayfinding assistance inside the hospital"
+    ),
+}
+_SEMANTIC_TOPIC_TERMS = frozenset(
+    {
+        "shuttle",
+        "cloakroom",
+        "pharmacy",
+        "medicine",
+        "medication",
+        "dawai",
+        "dose",
+        "wheelchair",
+    }
+)
+
+
+def _semantic_candidates(
+    question: str, chunks: tuple[DocumentChunk, ...]
+) -> tuple[DocumentChunk, ...]:
+    """Preserve explicit topics when comparing semantically similar passages."""
+    terms = _terms(question)
+    required = terms & _SEMANTIC_TOPIC_TERMS
+    if "madad" in terms and terms & {"rasta", "raasta"}:
+        required |= {"help"}
+    return tuple(chunk for chunk in chunks if required <= _terms(chunk.heading))
 
 
 class _Row(BaseModel):
@@ -32,20 +65,25 @@ class VisitorCatalogUnavailable(RuntimeError):
 
 
 class SupabaseVisitorCatalog:
-    def __init__(self, origin: str, secret: str) -> None:
+    def __init__(
+        self, origin: str, secret: str, *, scorer: PassageScorer | None = None
+    ) -> None:
         match = re.fullmatch(r"https://([a-z0-9]+\.supabase\.co)", origin)
         if not match or not re.fullmatch(r"sb_secret_[A-Za-z0-9_-]+", secret):
             raise ValueError("Invalid staging Supabase configuration.")
         self._host = match[1]
         self._secret = secret
+        self._scorer = scorer
 
     @classmethod
-    def from_environment(cls) -> "SupabaseVisitorCatalog | None":
+    def from_environment(
+        cls, *, scorer: PassageScorer | None = None
+    ) -> "SupabaseVisitorCatalog | None":
         origin = getenv("MEDINEXUS_SUPABASE_URL")
         secret = getenv("MEDINEXUS_SUPABASE_SECRET_KEY")
         if origin is None and secret is None:
             return None
-        return cls(origin or "", secret or "")
+        return cls(origin or "", secret or "", scorer=scorer)
 
     def _search(self, tenant: Tenant, vector: list[int]) -> list[_Row]:
         connection = HTTPSConnection(self._host, timeout=4)
@@ -84,6 +122,26 @@ class SupabaseVisitorCatalog:
         rows = self._search(tenant, vector)
         chunks = tuple(DocumentChunk(r.heading, r.body, r.page_number) for r in rows)
         passage = retrieve_passage(question, chunks, language=language)
+        if passage is None and self._scorer is not None:
+            candidates = _semantic_candidates(question, chunks)
+            passage = retrieve_passage(
+                question,
+                candidates,
+                scorer=self._scorer,
+                language=language,
+            )
+            if (
+                passage is None
+                and language == "en"
+                and any(chunk.heading in _PASSAGE_CONTEXT for chunk in candidates)
+            ):
+                passage = retrieve_passage(
+                    question,
+                    candidates,
+                    scorer=self._scorer,
+                    language=language,
+                    passage_context=_PASSAGE_CONTEXT,
+                )
         if passage is None:
             return fallback
         answer = approved_wording(passage.text, language)

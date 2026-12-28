@@ -13,6 +13,18 @@ _QUESTIONS = "/hospitals/cedar/questions"
 class _SyntheticCatalog(SupabaseVisitorCatalog):
     def _search(self, tenant: Tenant, vector: list[int]) -> list[_Row]:
         assert len(vector) == 384 and any(vector)
+        if tenant == "birch":
+            return [
+                _Row(
+                    title="Birch Visitor Notice",
+                    heading="Shuttle pickup",
+                    body=(
+                        "The visitor shuttle picks up at the north gate. || "
+                        "Visitor shuttle north gate se milti hai."
+                    ),
+                    page_number=None,
+                )
+            ]
         if tenant == "cedar":
             return [
                 _Row(
@@ -74,6 +86,103 @@ def test_supabase_staging_routes_preserve_citations_and_tenant_scope() -> None:
         )
         assert client.post("/upload").status_code == 404
         assert client.get("/admin").status_code == 404
+
+
+def test_birch_widget_serves_its_own_bilingual_notice() -> None:
+    catalog = _SyntheticCatalog("https://staging.supabase.co", "sb_secret_placeholder")
+    with TestClient(create_app(_ORIGIN, standalone=True, catalog=catalog)) as client:
+        assert 'src="/hospitals/birch/widget"' in client.get("/").text
+        widget = client.get("/hospitals/birch/widget")
+        assert widget.status_code == 200
+        assert widget.headers["Content-Security-Policy"].endswith(
+            "frame-ancestors 'self'"
+        )
+        route = "/hospitals/birch/questions"
+        for language, expected in (
+            ("en", "The visitor shuttle picks up at the north gate."),
+            ("ur-Latn", "Visitor shuttle north gate se milti hai."),
+        ):
+            question = {
+                "question": "Where is the shuttle pickup?",
+                "language": language,
+            }
+            assert client.post(route, json=question).json() == {
+                "answer": expected,
+                "citation": "Birch Visitor Notice · Shuttle pickup",
+            }
+            for other in ("cedar", "maple"):
+                assert (
+                    client.post(f"/hospitals/{other}/questions", json=question).json()[
+                        "citation"
+                    ]
+                    is None
+                )
+        other_question = {"question": "Where is the appointment desk?"}
+        assert client.post(route, json=other_question).json()["citation"] is None
+        assert client.post("/upload").status_code == 404
+    with TestClient(create_app(_ORIGIN, standalone=True)) as client:
+        assert client.get("/hospitals/birch/widget").status_code == 404
+        assert client.post(route, json=other_question).status_code == 404
+
+
+def test_semantic_scoring_keeps_tenant_and_explicit_topic_boundaries() -> None:
+    calls: list[tuple[str, ...]] = []
+
+    def score(_question: str, passages: tuple[str, ...]) -> tuple[float, ...]:
+        calls.append(passages)
+        return tuple(0.9 for _ in passages)
+
+    catalog = _SyntheticCatalog(
+        "https://staging.supabase.co", "sb_secret_placeholder", scorer=score
+    )
+    question = {"question": "Shuttle pickup kahan se hai?", "language": "ur-Latn"}
+    with TestClient(create_app(_ORIGIN, standalone=True, catalog=catalog)) as client:
+        path = "/hospitals/birch/questions"
+        assert client.post(path, json=question).json() == {
+            "answer": "Visitor shuttle north gate se milti hai.",
+            "citation": "Birch Visitor Notice · Shuttle pickup",
+        }
+        assert all(
+            all(passage.startswith("Shuttle pickup:") for passage in batch)
+            for batch in calls
+        )
+        assert calls
+        calls.clear()
+        for tenant in ("cedar", "maple"):
+            route = f"/hospitals/{tenant}/questions"
+            assert client.post(route, json=question).json()["citation"] is None
+        pharmacy = {"question": "Is there a pharmacy shuttle pickup?"}
+        assert client.post(path, json=pharmacy).json()["citation"] is None
+        matched = {"question": "Where is the shuttle pickup?"}
+        assert client.post(path, json=matched).json()["citation"] is not None
+        assert not calls
+
+
+def test_help_desk_context_changes_ranking_text_without_changing_citation() -> None:
+    calls: list[tuple[str, ...]] = []
+
+    def score(_question: str, passages: tuple[str, ...]) -> tuple[float, ...]:
+        calls.append(passages)
+        return tuple(
+            0.9 if "wayfinding assistance" in text else 0.7 for text in passages
+        )
+
+    catalog = _SyntheticCatalog(
+        "https://staging.supabase.co", "sb_secret_placeholder", scorer=score
+    )
+    answer = catalog.answer("maple", "Can anyone direct me to the lobby?", "en")
+    assert answer == {
+        "answer": "East lobby.",
+        "citation": "Maple · Help desk location",
+    }
+    assert len(calls) == 2
+    assert all("wayfinding assistance" not in passage for passage in calls[0])
+    assert any("wayfinding assistance" in passage for passage in calls[1])
+
+    calls.clear()
+    answer = catalog.answer("maple", "Can someone lend me a wheelchair?", "en")
+    assert answer["citation"] is None
+    assert not calls
 
 
 @pytest.mark.parametrize(

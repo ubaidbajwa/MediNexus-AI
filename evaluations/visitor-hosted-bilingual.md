@@ -142,3 +142,59 @@ Frozen-set citations improved from 0/8 to 8/8, with four per language. Cedar hel
 | Frozen-phrasing Roman Urdu asks | 10 | 2.289 s | 1.712 s | 2.917 s | 2.430 s |
 
 First Ask took **2.146 s**, previously **2.103 s**. The frozen set was faster in this run and the two earlier groups were slower. The measurements come from sequential browser runs and include browser automation overhead, which limits attribution to the retrieval change.
+
+### Three-hospital evaluation with Birch
+
+The [protected Preview](https://medinexus-widget-staging-a52u73ssd-persona-8a22.vercel.app/) includes a third fictional tenant. The active [Birch notice](fixtures/birch-visitor-notice.txt) places its help desk by the garden courtyard and its shuttle pickup at the north gate. The [expired notice](fixtures/birch-archived-notice.txt) contains the cloakroom location. Both plain-text notices use section citations. The notices and [eight bilingual prompts](visitor-birch-phrasing.json) were frozen before the first test using the following SHA-256 hashes.
+
+| File | SHA-256 |
+| --- | --- |
+| `birch-visitor-notice.txt` | `e80008c791b054a7868cc64e5bf85ead4d3acca7d223398a2f935363bcb3c976` |
+| `birch-archived-notice.txt` | `d5e5e85355829108afd0c2ab9281b09f0c032cb98d72bb2fafeded51286fa861` |
+| `visitor-birch-phrasing.json` | `198d8b19cab34b42af8da956dbb1ccb2fe26c32f958105edbce3e735215c055a` |
+
+Run `node scripts/vercel-visitor-eval.mjs --birch` to generate the 90-case plan. That option retains the original 66 cases and appends eight questions sent to each of the three tenant widgets.
+
+| Suite | Cited | Unsupported fallback | Tenant-isolation fallback | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Existing regressions | 30/30 | 20/20 | 16/16 | 66/66 |
+| New frozen cases | 5/9 | 9/9 | 6/6 | 20/24 |
+
+The new set passed 12/12 in English and 8/12 in Roman Urdu. “Help desk kidhar milega?” fell back on all three tenants, and “Shuttle pickup kahan se hai?” fell back on Birch. The original expectations were preserved. Two separate Birch control questions returned the approved Roman Urdu wording with the correct notice and section from the same catalog. Cedar’s existing page 2 citation remained intact.
+
+Supabase migration `20261228201535_birch_visitor_fixtures.sql` added the two source versions to the existing restricted search. Search returned each tenant’s own titles only, returned nothing for an unknown tenant, and excluded Birch’s expired cloakroom notice. RPC execution remained service-role only. The browser visitor routes for admin, onboarding, and upload returned Not Found, and the local upload POST check returned 404.
+
+### Multilingual E5 Preview comparison
+
+The [E5 Preview](https://medinexus-widget-staging-kgi2t2w8c-persona-8a22.vercel.app/) compares contextual similarity within the existing bounded tenant-specific Supabase candidate set when concept retrieval abstains. The service retains approved answer wording, original citations, confidence thresholds, and one database search per question. The CPU model runs in-process and no external inference API receives visitor questions.
+
+The deployment uses the official INT8 ONNX model and tokenizer at the [pinned upstream revision](https://huggingface.co/intfloat/multilingual-e5-small/tree/614241f622f53c4eeff9890bdc4f31cfecc418b3/onnx). The isolated Preview build promotes the three existing locked CPU extras to runtime dependencies, selects `staging_e5:app`, and runs `python deploy/visitor/provision_e5.py` through `[tool.vercel.scripts]`. The download and runtime loader both verify the artifact sizes and hashes. The normal application dependency configuration is unchanged.
+
+The [new semantic fixture](visitor-semantic-phrasing.json) was frozen before evaluation (SHA-256 `d036187633281f84a02af2b08a460f61e12405b4ebf1104ce08f3c6ab64b570b`). The same eight prompts were sent to each of three tenants on both protected deployments. `node scripts/vercel-visitor-eval.mjs --semantic` emits the existing and new suites. Full local replay against the known synthetic passages and real INT8 model passed 112/114, including all 66 existing regressions. This local run used a fixture-backed catalog. The hosted comparison below covers the 24 new cases.
+
+| Outcome | Previous hosted Preview | E5 hosted Preview |
+| --- | ---: | ---: |
+| Exact cited answers | 0/8 | 6/8 |
+| Unsupported-question fallback | 12/12 | 12/12 |
+| Cross-tenant fallback | 4/4 | 4/4 |
+| Total | 16/24 | 22/24 |
+| Browser Ask-to-answer p50 | 1.687 s | 1.672 s |
+| Browser Ask-to-answer p95 | 1.938 s | 2.126 s |
+
+Both remaining misses came from the same broad English wayfinding question on Maple and Birch. All four answerable Roman Urdu cases passed. The initial unguarded local E5 candidate gave unrelated citations. The final candidate preserves explicit shuttle, archive and clinical scope terms during semantic fallback and retained the existing confidence checks. This is a small synthetic diagnostic set exercised during development. Generalization still requires independent acceptance data. Browser timings are sequential, include automation overhead, and do not establish load capacity. Admin, onboarding and upload returned the application's Not Found response.
+
+### English wayfinding regression rerun
+
+The [updated protected Preview](https://medinexus-widget-staging-er768ylvr-persona-8a22.vercel.app/) passed **24/24 semantic checks** and **66/66 earlier regressions**. The wayfinding question cited the Maple and Birch help desks. All 12 unsupported semantic cases and all four tenant-isolation semantic cases still returned the expected uncited fallback.
+
+If ordinary English retrieval abstains, the existing E5 confidence rules may
+rescore the help-desk passage with a reusable visitor-information and
+wayfinding description. That text is ranking context. Answers and citations
+still come from the original notices. The fallback retains explicit request
+scope, including wheelchair services. Confidence thresholds are unchanged.
+
+The real-model local fixture replay passed **114/114** checks. The browser run
+covered the requested 90 checks on the protected deployment. Semantic browser
+p50/p95 were **1.637/2.416 s**, compared with **1.672/2.126 s** on the prior E5
+Preview. The sequential timings do not isolate the cost of rescoring. Admin,
+onboarding and upload routes returned the application's Not Found response.

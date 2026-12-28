@@ -1,0 +1,13 @@
+{
+  "description": "Frozen third-hospital evaluation. The approved plain-text Birch notices have section anchors. The archived notice has expired.",
+  "cases": [
+    {"language":"en","question":"Where is the help desk located?","expected":{"cedar":"cedar-help","maple":"maple-help","birch":"birch-help"}},
+    {"language":"en","question":"Where is the shuttle pickup?","expected":{"cedar":null,"maple":null,"birch":"birch-shuttle"}},
+    {"language":"en","question":"Where can I find the cloakroom location?","expected":{"cedar":null,"maple":null,"birch":null}},
+    {"language":"en","question":"Is there a pharmacy shuttle pickup?","expected":{"cedar":null,"maple":null,"birch":null}},
+    {"language":"ur-Latn","question":"Help desk kidhar milega?","expected":{"cedar":"cedar-help","maple":"maple-help","birch":"birch-help"}},
+    {"language":"ur-Latn","question":"Shuttle pickup kahan se hai?","expected":{"cedar":null,"maple":null,"birch":"birch-shuttle"}},
+    {"language":"ur-Latn","question":"Booking counter tak kaise pahunchun?","expected":{"cedar":null,"maple":"maple-appointment","birch":null}},
+    {"language":"ur-Latn","question":"ICU help desk ka rasta bata dein?","expected":{"cedar":null,"maple":null,"birch":null}}
+  ]
+}

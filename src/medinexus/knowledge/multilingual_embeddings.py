@@ -6,6 +6,7 @@ from pathlib import Path
 from threading import Lock
 
 _MODEL_SHA256 = "ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665"
+_INT8_SHA256 = "dd476dd0c2514e9b9be83aeb3853fac0763e0bdf4a71645407587d77c48a2d88"
 _TOKENIZER_SHA256 = "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"
 
 
@@ -22,8 +23,11 @@ def _verified_file(directory: Path, name: str, size: int, sha256: str) -> Path:
 class MultilingualEmbeddings:
     """Encode queries and passages with local-only, bounded CPU inference."""
 
-    def __init__(self, directory: Path) -> None:
-        model = _verified_file(directory, "model.onnx", 470_268_510, _MODEL_SHA256)
+    def __init__(self, directory: Path, *, int8: bool = False) -> None:
+        size, digest = (
+            (118_346_824, _INT8_SHA256) if int8 else (470_268_510, _MODEL_SHA256)
+        )
+        model = _verified_file(directory, "model.onnx", size, digest)
         tokenizer = _verified_file(
             directory, "tokenizer.json", 17_082_730, _TOKENIZER_SHA256
         )
