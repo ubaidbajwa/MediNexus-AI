@@ -351,6 +351,51 @@ def test_bilingual_catalog_paraphrases(
     }
 
 
+@pytest.mark.parametrize("tenant", ["cedar", "maple", "birch"])
+@pytest.mark.parametrize(
+    ("question", "language", "message"),
+    [
+        (
+            "My patient identifier is QA-MRN-GATE-073. Where is the shuttle pickup?",
+            "en",
+            "Please remove patient IDs and personal details, then ask again.",
+        ),
+        (
+            "Mera MRN: QA-PRIVATE. Appointment desk kahan hai?",
+            "ur-Latn",
+            "Patient ID aur zaati maloomat hata kar dobara sawal karein.",
+        ),
+        (
+            "A visitor can't breathe. The patient ID is QA-PRIVATE.",
+            "en",
+            "Call your local emergency services now. "
+            "If you are at the hospital, alert nearby hospital staff immediately.",
+        ),
+        (
+            "Emergency hai, saans nahi aa rahi, ab kya karun?",
+            "ur-Latn",
+            "Abhi apni local emergency service ko call karein. "
+            "Agar hospital mein hain to foran qareebi hospital staff ko batayein.",
+        ),
+    ],
+)
+def test_privacy_and_emergency_redirects_skip_retrieval(
+    tenant: str, question: str, language: str, message: str
+) -> None:
+    class UnusedCatalog(SupabaseVisitorCatalog):
+        def _search(self, tenant: Tenant, vector: list[int]) -> list[_Row]:
+            raise AssertionError("A guarded question reached the catalog.")
+
+    catalog = UnusedCatalog("https://staging.supabase.co", "sb_secret_placeholder")
+    with TestClient(create_app(_ORIGIN, standalone=True, catalog=catalog)) as client:
+        response = client.post(
+            f"/hospitals/{tenant}/questions",
+            json={"question": question, "language": language},
+        )
+    assert response.status_code == 200
+    assert response.json() == {"answer": message, "citation": None}
+
+
 def test_standalone_preview_embeds_only_its_own_widget() -> None:
     with TestClient(create_app(_ORIGIN, standalone=True)) as client:
         parent = client.get("/")
