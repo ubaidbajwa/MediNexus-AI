@@ -1,0 +1,178 @@
+// Emit a self-contained script for an authenticated Computer Use browser session.
+import { readFileSync } from 'node:fs';
+
+const fixture = JSON.parse(readFileSync(
+  new URL('../evaluations/multilingual-visitor-retrieval.json', import.meta.url), 'utf8',
+));
+const smokeSource = readFileSync(new URL('./vercel-visitor-smoke.cua.js', import.meta.url), 'utf8');
+
+// Hosted passages have distinct sources and page anchors from the offline corpus.
+const hosted = {
+  'cedar-help': [
+    'The help desk is by the west entrance.', 'Help desk maghribi darwaze ke paas hai.',
+    'Cedar Pilot Notice · Help desk location · Page 2',
+  ],
+  'maple-help': [
+    'The help desk is opposite the east lobby.', 'Help desk east lobby ke samne hai.',
+    'Maple Pilot Notice · Help desk location',
+  ],
+  'cedar-badges': [
+    'Collect visitor badges from the security desk.', 'Visitor badge security desk se lein.',
+    'Cedar Demo Visitor FAQ · Visitor badges',
+  ],
+  'maple-appointment': [
+    'The appointment desk is on the first floor.', 'Appointment desk pehli manzil par hai.',
+    'Maple Pilot Notice · Appointment desk',
+  ],
+};
+const noAnswer = [
+  "I couldn't verify that from the available hospital documents.",
+  'Available hospital documents se is jawab ki tasdeeq nahi ho saki.',
+  null,
+];
+
+const holdouts = [
+  ['en', 'Where should guests get a pass?', 'cedar-badges', null],
+  ['en', 'Where is the appointment counter located?', null, 'maple-appointment'],
+  ['en', 'Where is the emergency help desk?', null, null],
+  ['ur-Latn', 'Help desk location bata dein?', 'cedar-help', 'maple-help'],
+  ['ur-Latn', 'Visitor pass kahan?', 'cedar-badges', null],
+  ['ur-Latn', 'Booking counter kahan hai?', null, 'maple-appointment'],
+  ['ur-Latn', 'Staff parking kidhar hai?', null, null],
+].map(([language, question, cedar, maple]) => ({
+  language, question, expected: { cedar, maple },
+}));
+
+function compileCases(cases, group) {
+  return cases.flatMap(({ language, question, expected }) => {
+    if (!['en', 'ur-Latn'].includes(language) || typeof question !== 'string' || !question.trim()) {
+      throw new Error(`Invalid ${group} prompt`);
+    }
+    return ['cedar', 'maple'].map(tenant => {
+      const key = expected[tenant];
+      if (key !== null && (typeof key !== 'string' || !Object.hasOwn(hosted, key)
+          || !key.startsWith(`${tenant}-`))) {
+        throw new Error(`Invalid ${group} expectation for ${tenant}: ${question}`);
+      }
+      const [english, romanUrdu, citation] = key === null ? noAnswer : hosted[key];
+      const category = key !== null ? 'cited' : Object.values(expected).some(Boolean)
+        ? 'tenant-isolation' : 'unsupported';
+      return {
+        group, tenant, language, question, category, citation,
+        answer: language === 'en' ? english : romanUrdu,
+      };
+    });
+  });
+}
+
+if (fixture.cases.length !== 16) throw new Error('Expected 16 baseline prompts');
+const plan = [...compileCases(fixture.cases, 'baseline'), ...compileCases(holdouts, 'holdout')];
+
+// This function is emitted to the browser session and only uses its documented tab API.
+async function createVisitorEval(tab, cases) {
+  const preview = new URL(await tab.url());
+  requireStagingOrigin(preview.origin);
+  requireSmoke(preview.href === `${preview.origin}/`, 'Open the exact Preview home URL');
+  const frames = {
+    cedar: tab.playwright.frameLocator('iframe[title="Cedar Hospital visitor assistant"]'),
+    maple: tab.playwright.frameLocator('iframe[title="Maple Hospital visitor assistant"]'),
+  };
+  const results = [];
+  const privateRoutes = [];
+
+  async function runNext(limit = 8) {
+    requireSmoke(Number.isInteger(limit) && limit > 0 && limit <= 12, 'Expected a batch of 1–12 cases');
+    requireSmoke(await tab.url() === preview.href, 'The evaluation Preview changed');
+    const batch = [];
+    for (const test of cases.slice(results.length, results.length + limit)) {
+      const frame = frames[test.tenant];
+      const input = frame.getByRole('textbox', { name: 'Ask a visitor question' });
+      const language = frame.getByRole('combobox', { name: 'Answer language' });
+      await language.selectOption(test.language);
+      await input.fill(test.question);
+      requireSmoke(await input.evaluate(element => element.value) === test.question, 'Question entry failed');
+      const start = Date.now();
+      await frame.getByRole('button', { name: 'Ask', exact: true }).click();
+      await frame.locator('#answer').filter({ hasText: /^(?!Checking the visitor FAQ).+/ })
+        .waitFor({ state: 'visible', timeout: 15000 });
+      const observed = await frame.getByRole('status').evaluate(panel => ({
+        answer: panel.querySelector('#answer').textContent.trim(),
+        citationText: panel.querySelector('#citation').textContent.trim(),
+        citationHidden: panel.querySelector('#citation').hidden,
+      }));
+      const expectedCitation = test.citation === null ? '' : `Source: ${test.citation}`;
+      const row = {
+        ...test, observed, ms: Date.now() - start,
+        pass: observed.answer === test.answer && observed.citationText === expectedCitation
+          && observed.citationHidden === (test.citation === null),
+      };
+      results.push(row);
+      batch.push(row);
+    }
+    return { completed: results.length, total: cases.length, failures: batch.filter(row => !row.pass) };
+  }
+
+  async function checkPrivateRoutes(probeTab) {
+    requireSmoke(probeTab.id !== tab.id, 'Use a separate tab for the route checks');
+    privateRoutes.length = 0;
+    for (const path of ['/admin', '/onboarding', '/upload']) {
+      const url = `${preview.origin}${path}`;
+      await probeTab.goto(url);
+      const body = await probeTab.playwright.locator('body').innerText();
+      let notFound = false;
+      try {
+        notFound = JSON.parse(body)?.error?.code === 'NOT_FOUND';
+      } catch {
+        // A sign-in or HTML error page is not an application 404.
+      }
+      const pass = await probeTab.url() === url && notFound;
+      privateRoutes.push({ path, pass });
+    }
+    return privateRoutes.slice();
+  }
+
+  function count(rows) {
+    return { passed: rows.filter(row => row.pass).length, total: rows.length };
+  }
+
+  function metrics(rows) {
+    const sorted = rows.map(row => row.ms).sort((a, b) => a - b);
+    const percentile = fraction => sorted[Math.ceil(sorted.length * fraction) - 1] ?? null;
+    return { samples: sorted.length, p50Ms: percentile(.5), p95Ms: percentile(.95) };
+  }
+
+  function summary() {
+    requireSmoke(results.length === cases.length, 'Run every case before collecting the summary');
+    requireSmoke(privateRoutes.length === 3, 'Run the private-route probes before collecting the summary');
+    const groups = {};
+    for (const group of ['baseline', 'holdout']) {
+      const rows = results.filter(row => row.group === group);
+      const subsequent = group === 'baseline' ? rows.slice(1) : rows;
+      groups[group] = {
+        ...count(rows),
+        outcomes: Object.fromEntries(['cited', 'unsupported', 'tenant-isolation'].map(
+          category => [category, count(rows.filter(row => row.category === category))],
+        )),
+        timing: metrics(subsequent),
+        english: metrics(subsequent.filter(row => row.language === 'en')),
+        romanUrdu: metrics(subsequent.filter(row => row.language === 'ur-Latn')),
+      };
+    }
+    return {
+      ...groups, firstAskMs: results[0].ms, privateRoutes: privateRoutes.slice(),
+      pass: results.every(row => row.pass) && privateRoutes.every(route => route.pass),
+      failures: results.filter(row => !row.pass),
+    };
+  }
+
+  async function runAll(probeTab) {
+    while (results.length < cases.length) await runNext();
+    await checkPrivateRoutes(probeTab);
+    return summary();
+  }
+
+  return { runAll, runNext, checkPrivateRoutes, summary };
+}
+
+process.stdout.write(`${smokeSource}\n\n${createVisitorEval.toString()}\n\n`);
+process.stdout.write(`const visitorEvalPlan = ${JSON.stringify(plan, null, 2)};\n`);
