@@ -32,6 +32,7 @@ from medinexus.local_completion import LocalCompletion
 from medinexus.visitor_onboarding import (
     HospitalIndex,
     IndexedHospital,
+    PublicationIdentity,
     ScannedUploadRuntime,
     index_hospital,
 )
@@ -274,7 +275,7 @@ def ask(request: Question) -> dict[str, str | None]:
 @app.get("/onboarding")
 def onboarding_catalog(
     response: Response, admin_scope: _AdminScope
-) -> dict[str, list[dict[str, str]]]:
+) -> dict[str, list[dict[str, object]]]:
     response.headers.update(_HEADERS)
     return {
         "hospitals": [
@@ -282,7 +283,10 @@ def onboarding_catalog(
                 "slug": hospital.slug,
                 "document_title": hospital.document_title,
                 **_onboarding_result(
-                    hospital.slug, hospital.origin, hospital.document_sha256
+                    hospital.slug,
+                    hospital.origin,
+                    hospital.publication,
+                    published=hospital.published,
                 ),
             }
             for hospital in _INDEX.list_hospitals(admin_scope)
@@ -299,7 +303,7 @@ def onboard_hospital(
     origin: Annotated[str, Query(max_length=40)],
     data: Annotated[bytes, Body(media_type="text/plain")],
     admin_scope: _AdminScope,
-) -> dict[str, str]:
+) -> dict[str, object]:
     _require_hospital_scope(admin_scope, slug)
     _check_upload_origin(request)
     if origin not in _ORIGINS:
@@ -307,7 +311,9 @@ def onboard_hospital(
     indexed = _index_upload(request, slug, hospital_name, document_title, origin, data)
     if not _INDEX.add(slug, indexed):
         raise HTTPException(status_code=409, detail="Hospital slot unavailable.")
-    return _onboarding_result(slug, indexed.origin, indexed.document.fingerprint.sha256)
+    return _onboarding_result(
+        slug, indexed.origin, indexed.document.publication_identity()
+    )
 
 
 @app.put("/onboarding/{slug}")
@@ -317,16 +323,35 @@ def replace_document(
     document_title: _Label,
     data: Annotated[bytes, Body(media_type="text/plain")],
     admin_scope: _AdminScope,
-) -> dict[str, str]:
+) -> dict[str, object]:
     _require_hospital_scope(admin_scope, slug)
     _check_upload_origin(request)
-    previous = _INDEX.get(slug)
+    previous = _INDEX.get_staged(slug)
     if previous is None:
         raise HTTPException(status_code=404, detail="Hospital not found.")
     indexed = _index_upload(request, slug, slug, document_title, previous.origin, data)
     if not _INDEX.replace(slug, previous, indexed):
         raise HTTPException(status_code=409, detail="Document changed during indexing.")
-    return _onboarding_result(slug, indexed.origin, indexed.document.fingerprint.sha256)
+    return _onboarding_result(
+        slug, indexed.origin, indexed.document.publication_identity()
+    )
+
+
+@app.post("/onboarding/{slug}/publish", status_code=204)
+def publish_document(
+    request: Request,
+    slug: _Slug,
+    approval: PublicationIdentity,
+    admin_scope: _AdminScope,
+) -> Response:
+    _require_hospital_scope(admin_scope, slug)
+    _check_upload_origin(request)
+    if not _INDEX.publish(slug, approval):
+        raise HTTPException(
+            status_code=409,
+            detail="Document cannot be published. Recheck the staged version.",
+        )
+    return Response(status_code=204, headers=_HEADERS)
 
 
 def _index_upload(
@@ -362,12 +387,16 @@ def _index_upload(
     return indexed
 
 
-def _onboarding_result(slug: str, origin: str, document_sha256: str) -> dict[str, str]:
+def _onboarding_result(
+    slug: str, origin: str, approval: PublicationIdentity, *, published: bool = False
+) -> dict[str, object]:
     return {
         "widget_url": f"{_CONFIG.widget_origin}/hospitals/{slug}/widget",
         "preview_url": f"{origin}/preview/{slug}",
         "allowed_origin": origin,
-        "document_sha256": document_sha256,
+        "document_sha256": approval.sha256,
+        "publication": approval.model_dump(mode="json"),
+        "published": published,
     }
 
 

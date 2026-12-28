@@ -21,6 +21,9 @@ const result = document.querySelector("#result");
 const emptyWidget = document.querySelector("#widget-empty");
 const embed = document.querySelector("#embed");
 const copyStatus = document.querySelector("#copy-status");
+const publishButton = document.querySelector("#publish-document");
+const pendingPanel = document.querySelector("#pending-publication");
+const publishedPanel = document.querySelector("#published-widget");
 const fileTypes = new Map([
   ["txt", "text/plain"],
   ["html", "text/html"],
@@ -30,6 +33,7 @@ const hospitals = new Map();
 let busy = false;
 let loadingHospitals = false;
 let pendingHospitalLoad;
+let selectedDocument;
 
 function showStatus(message, target = statusText, error = false) {
   target.textContent = message;
@@ -37,16 +41,48 @@ function showStatus(message, target = statusText, error = false) {
 }
 
 function showWidget(hospital) {
+  selectedDocument = hospital;
   result.hidden = !hospital;
   emptyWidget.hidden = Boolean(hospital);
   showStatus("", copyStatus);
   if (!hospital) return;
   document.querySelector("#active-document").textContent = hospital.document_title;
+  pendingPanel.hidden = hospital.published;
+  publishedPanel.hidden = !hospital.published;
+  document.querySelector("#pending-hash").textContent = hospital.document_sha256;
   document.querySelector("#active-origin").textContent = hospital.allowed_origin;
   document.querySelector("#preview").href = hospital.preview_url;
   embed.value = '<iframe title="Visitor assistant" src="' + hospital.widget_url
     + '" width="420" height="490"></iframe>';
 }
+
+publishButton.addEventListener("click", async () => {
+  const hospital = selectedDocument;
+  if (busy || !hospital || hospital.published) return;
+  busy = true;
+  updateForm();
+  try {
+    const response = await fetch("/onboarding/" + encodeURIComponent(hospital.slug) + "/publish", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(hospital.publication),
+    });
+    if (!response.ok) {
+      showStatus("Publication failed. Refresh and review the current document.", statusText, true);
+      return;
+    }
+    if (loadingHospitals) await pendingHospitalLoad;
+    await refreshHospitals(hospital.slug);
+    if (selectedDocument === hospital) showWidget(hospitals.get(hospital.slug));
+    showStatus("Reviewed version published.");
+  } catch {
+    showStatus("Could not publish the document. Try again.", statusText, true);
+  } finally {
+    busy = false;
+    updateForm();
+  }
+});
 
 function updateForm() {
   const replacing = action.value === "PUT";
@@ -55,6 +91,7 @@ function updateForm() {
   replaceFields.hidden = !replacing;
   hospitalPicker.disabled = !replacing || loadingHospitals || !hospitals.size;
   submitButton.disabled = busy || (replacing && (loadingHospitals || !hospitalPicker.value));
+  publishButton.disabled = busy;
   submitButton.textContent = busy ? "Indexing…" : replacing ? "Replace and re-index" : "Index document";
 }
 
@@ -177,8 +214,7 @@ form.addEventListener("submit", async (event) => {
     const saved = { ...payload, slug, document_title: title };
     showWidget(saved);
     filePicker.value = "";
-    showStatus(creating ? "Document indexed. The widget is ready to preview."
-      : "Document replaced. The widget uses the updated document.");
+    showStatus("Document staged for review. Publish it to make it searchable.");
     if (loadingHospitals) await pendingHospitalLoad;
     hospitals.set(slug, saved);
     renderHospitals(slug);
