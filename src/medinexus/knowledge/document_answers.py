@@ -1,7 +1,7 @@
 """Conservative keyword and concept-embedding retrieval for local FAQs."""
 
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from math import isfinite, sqrt
 
@@ -99,6 +99,7 @@ def retrieve_passage(
     *,
     scorer: PassageScorer | None = None,
     language: AnswerLanguage = "en",
+    passage_context: Mapping[str, str] | None = None,
 ) -> DocumentChunk | None:
     """Prefer keyword evidence, then compare local concept embeddings."""
     terms = _terms(question)
@@ -118,7 +119,9 @@ def retrieve_passage(
     if best_distance is not None:
         return best
     if scorer is not None:
-        return _dense_passage(question, terms, chunks, scorer, language)
+        return _dense_passage(
+            question, terms, chunks, scorer, language, passage_context
+        )
     return _semantic_passage(_embed(terms), chunks)
 
 
@@ -128,6 +131,7 @@ def _dense_passage(
     chunks: tuple[DocumentChunk, ...],
     scorer: PassageScorer,
     language: AnswerLanguage,
+    passage_context: Mapping[str, str] | None,
 ) -> DocumentChunk | None:
     query = _embed(terms)
     required = query & _REQUIRED_CONCEPTS
@@ -146,12 +150,18 @@ def _dense_passage(
                     roman or en for roman, en in zip(roman_urdu, english, strict=True)
                 )
             )
+    headings = tuple(
+        f"{chunk.heading}. {passage_context[chunk.heading]}"
+        if passage_context and chunk.heading in passage_context
+        else chunk.heading
+        for chunk in candidates
+    )
     score_sets = [
         scorer(
             question,
             tuple(
-                f"{chunk.heading}: {wording}"
-                for chunk, wording in zip(candidates, texts, strict=True)
+                f"{heading}: {wording}"
+                for heading, wording in zip(headings, texts, strict=True)
             ),
         )
         for texts in wordings

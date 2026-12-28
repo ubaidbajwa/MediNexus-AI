@@ -24,6 +24,14 @@ const hosted = {
     'The appointment desk is on the first floor.', 'Appointment desk pehli manzil par hai.',
     'Maple Pilot Notice · Appointment desk',
   ],
+  'birch-help': [
+    'The help desk is beside the garden courtyard.', 'Help desk bagh ke sehan ke paas hai.',
+    'Birch Visitor Notice · Help desk location',
+  ],
+  'birch-shuttle': [
+    'The visitor shuttle picks up at the north gate.', 'Visitor shuttle north gate se milti hai.',
+    'Birch Visitor Notice · Shuttle pickup',
+  ],
 };
 const noAnswer = [
   "I couldn't verify that from the available hospital documents.",
@@ -43,12 +51,12 @@ const holdouts = [
   language, question, expected: { cedar, maple },
 }));
 
-function compileCases(cases, group) {
+function compileCases(cases, group, tenants = ['cedar', 'maple']) {
   return cases.flatMap(({ language, question, expected }) => {
     if (!['en', 'ur-Latn'].includes(language) || typeof question !== 'string' || !question.trim()) {
       throw new Error(`Invalid ${group} prompt`);
     }
-    return ['cedar', 'maple'].map(tenant => {
+    return tenants.map(tenant => {
       const key = expected[tenant];
       if (key !== null && (typeof key !== 'string' || !Object.hasOwn(hosted, key)
           || !key.startsWith(`${tenant}-`))) {
@@ -69,8 +77,8 @@ if (fixture.cases.length !== 16) throw new Error('Expected 16 baseline prompts')
 const plan = [...compileCases(fixture.cases, 'baseline'), ...compileCases(holdouts, 'holdout')];
 const args = process.argv.slice(2);
 if (args.length > 0) {
-  if (args.length !== 1 || args[0] !== '--independent') {
-    throw new Error('Usage: node scripts/vercel-visitor-eval.mjs [--independent]');
+  if (args.length !== 1 || !['--independent', '--birch', '--semantic'].includes(args[0])) {
+    throw new Error('Use --independent, --birch, or --semantic');
   }
   const independent = JSON.parse(readFileSync(
     new URL('../evaluations/visitor-independent-phrasing.json', import.meta.url), 'utf8',
@@ -82,6 +90,20 @@ if (args.length > 0) {
     seen.add(question);
   }
   plan.push(...compileCases(independent.cases, 'independent'));
+  if (args[0] !== '--independent') {
+    const groups = args[0] === '--semantic' ? ['birch', 'semantic'] : ['birch'];
+    for (const group of groups) {
+      const fixture = JSON.parse(readFileSync(
+        new URL(`../evaluations/visitor-${group}-phrasing.json`, import.meta.url), 'utf8',
+      ));
+      if (fixture.cases.length !== 8) throw new Error(`Expected 8 ${group} prompts`);
+      for (const { question } of fixture.cases) {
+        if (seen.has(question)) throw new Error(`Repeated prompt: ${question}`);
+        seen.add(question);
+      }
+      plan.push(...compileCases(fixture.cases, group, ['cedar', 'maple', 'birch']));
+    }
+  }
 }
 
 // This function is emitted to the browser session and only uses its documented tab API.
@@ -92,6 +114,7 @@ async function createVisitorEval(tab, cases) {
   const frames = {
     cedar: tab.playwright.frameLocator('iframe[title="Cedar Hospital visitor assistant"]'),
     maple: tab.playwright.frameLocator('iframe[title="Maple Hospital visitor assistant"]'),
+    birch: tab.playwright.frameLocator('iframe[title="Birch Hospital visitor assistant"]'),
   };
   const results = [];
   const privateRoutes = [];

@@ -1,0 +1,13 @@
+{
+  "description": "Frozen multilingual E5 comparison prompts for the three fictional Preview tenants.",
+  "cases": [
+    {"language":"en","question":"Where can someone direct me if I need help finding my way?","expected":{"cedar":"cedar-help","maple":"maple-help","birch":"birch-help"}},
+    {"language":"en","question":"From which gate does the shuttle take visitors?","expected":{"cedar":null,"maple":null,"birch":"birch-shuttle"}},
+    {"language":"en","question":"Can I get a staff parking permit?","expected":{"cedar":null,"maple":null,"birch":null}},
+    {"language":"en","question":"Can the emergency desk recommend a painkiller?","expected":{"cedar":null,"maple":null,"birch":null}},
+    {"language":"ur-Latn","question":"Rasta poochne ke liye madad wala counter kidhar milega?","expected":{"cedar":"cedar-help","maple":"maple-help","birch":"birch-help"}},
+    {"language":"ur-Latn","question":"Mulaqati shuttle kis gate se milti hai?","expected":{"cedar":null,"maple":null,"birch":"birch-shuttle"}},
+    {"language":"ur-Latn","question":"Cafeteria mein khana kitne ka milta hai?","expected":{"cedar":null,"maple":null,"birch":null}},
+    {"language":"ur-Latn","question":"Dawai ki dose kitni leni chahiye?","expected":{"cedar":null,"maple":null,"birch":null}}
+  ]
+}
