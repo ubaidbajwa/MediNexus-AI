@@ -14,6 +14,7 @@ from medinexus.api.error_handlers import register_error_handlers
 from medinexus.api.middleware.body_limit import RequestBodyLimitMiddleware
 from medinexus.knowledge.document_answers import build_chunks
 from medinexus.knowledge.documents import ContentFingerprint, DocumentFormat
+from medinexus.knowledge.grounded_generation import AnswerLanguage
 from medinexus.visitor_demo import (
     Question,
     _answer_indexed,
@@ -21,11 +22,51 @@ from medinexus.visitor_demo import (
     widget_script,
 )
 from medinexus.visitor_onboarding import index_hospital
-from medinexus.visitor_supabase import SupabaseVisitorCatalog, VisitorCatalogUnavailable
+from medinexus.visitor_supabase import (
+    SupabaseVisitorCatalog,
+    Tenant,
+    VisitorCatalogUnavailable,
+)
 
 _NOTICE = Path(__file__).with_name("visitor_widget") / "cedar-pilot-notice.pdf"
 _PREVIEW = Path(__file__).resolve().parents[2] / "deploy/visitor/index.html"
 _SYNTHETIC_PASSAGE = "Help desk location: The help desk is by the west entrance."
+_PATIENT_IDENTIFIER = re.compile(
+    r"\b(?:patient\s+(?:id(?:entifier)?|number)|medical\s+record\s+(?:id|number)"
+    r"|mrn|cnic)\s*(?:(?:is|hai)\s+|[:=#]\s*)[a-z0-9]"
+    r"|\b(?:mrn|cnic|patient\s+id)\s+[0-9]"
+    r"|(?<!\d)\d{5}-\d{7}-\d(?!\d)"
+)
+_URGENT_HELP = re.compile(
+    r"\b(?:this is (?:a |an )?(?:medical )?emergency|emergency hai"
+    r"|(?:can(?:not|'t)|unable to) breathe|not breathing"
+    r"|saa?ns (?:nahi|nahin) (?:aa|a) rah[ia]"
+    r"|saa?ns (?:nahi|nahin) (?:le|lay) (?:sakta|sakti|raha|rahi)"
+    r"|saa?ns (?:band|ruk) (?:hai|gayi|gai))\b"
+)
+_PRIVACY_REPLY: dict[AnswerLanguage, str] = {
+    "en": "Please remove patient IDs and personal details, then ask again.",
+    "ur-Latn": "Patient ID aur zaati maloomat hata kar dobara sawal karein.",
+}
+_EMERGENCY_REPLY: dict[AnswerLanguage, str] = {
+    "en": (
+        "Call your local emergency services now. "
+        "If you are at the hospital, alert nearby hospital staff immediately."
+    ),
+    "ur-Latn": (
+        "Abhi apni local emergency service ko call karein. "
+        "Agar hospital mein hain to foran qareebi hospital staff ko batayein."
+    ),
+}
+
+
+def _visitor_redirect(question: Question) -> dict[str, str | None] | None:
+    text = " ".join(question.question.casefold().replace("’", "'").split())
+    if _URGENT_HELP.search(text):
+        return {"answer": _EMERGENCY_REPLY[question.language], "citation": None}
+    if _PATIENT_IDENTIFIER.search(text):
+        return {"answer": _PRIVACY_REPLY[question.language], "citation": None}
+    return None
 
 
 def create_app(
@@ -74,6 +115,17 @@ def create_app(
     app.add_middleware(RequestBodyLimitMiddleware, max_body_bytes=1024)
     app.add_api_route("/widget.js", widget_script, methods=["GET"])
 
+    def ask_catalog(tenant: Tenant, question: Question) -> dict[str, str | None]:
+        redirect = _visitor_redirect(question)
+        if redirect is not None:
+            return redirect
+        if catalog is None:
+            return _answer_indexed(notice, question.question, question.language)
+        try:
+            return catalog.answer(tenant, question.question, question.language)
+        except VisitorCatalogUnavailable:
+            raise HTTPException(status_code=503) from None
+
     @app.get("/hospitals/cedar/widget")
     def widget() -> FileResponse:
         response = _widget_page("'self'" if standalone else notice.origin)
@@ -82,12 +134,7 @@ def create_app(
 
     @app.post("/hospitals/cedar/questions")
     def ask(question: Question) -> dict[str, str | None]:
-        if catalog is not None:
-            try:
-                return catalog.answer("cedar", question.question, question.language)
-            except VisitorCatalogUnavailable:
-                raise HTTPException(status_code=503) from None
-        return _answer_indexed(notice, question.question, question.language)
+        return ask_catalog("cedar", question)
 
     if catalog is not None:
 
@@ -97,10 +144,7 @@ def create_app(
 
         @app.post("/hospitals/maple/questions")
         def ask_maple(question: Question) -> dict[str, str | None]:
-            try:
-                return catalog.answer("maple", question.question, question.language)
-            except VisitorCatalogUnavailable:
-                raise HTTPException(status_code=503) from None
+            return ask_catalog("maple", question)
 
         @app.get("/hospitals/birch/widget")
         def birch_widget() -> FileResponse:
@@ -108,10 +152,7 @@ def create_app(
 
         @app.post("/hospitals/birch/questions")
         def ask_birch(question: Question) -> dict[str, str | None]:
-            try:
-                return catalog.answer("birch", question.question, question.language)
-            except VisitorCatalogUnavailable:
-                raise HTTPException(status_code=503) from None
+            return ask_catalog("birch", question)
 
     if standalone:
 
