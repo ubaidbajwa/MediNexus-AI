@@ -9,7 +9,11 @@ from medinexus.knowledge.document_answers import _embed, _terms
 _DIMENSIONS = 384
 _VISITOR_PARAPHRASES = (
     (
-        re.compile(r"help desk (?:(?:kahan|kidhar|kis taraf) hai|location bata dein)"),
+        re.compile(
+            r"help desk (?:(?:kahan|kidhar|kis taraf) hai|location bata dein)"
+            r"|where (?:should|do) visitors go for the help desk"
+            r"|help desk ka rasta bata (?:sakte hain|dein)"
+        ),
         "help desk location",
     ),
     (
@@ -18,6 +22,8 @@ _VISITOR_PARAPHRASES = (
             r"|appointment book karne wala counter kahan hai"
             r"|(?:appointment desk|booking counter) kis manzil par hai"
             r"|booking counter kahan hai"
+            r"|which floor has the booking (?:desk|counter)"
+            r"|booking (?:desk|counter) tak kaise (?:pohanchun|pahunchun)"
         ),
         "appointment desk",
     ),
@@ -27,6 +33,8 @@ _VISITOR_PARAPHRASES = (
             r"|mehman ka pass kahan se milega"
             r"|visitor badge (?:kahan se lein|kidhar milega)"
             r"|visitor pass kahan"
+            r"|where (?:do|can) i collect a visitor (?:pass|badge)"
+            r"|mehma{1,2}non ko visitor pass kahan milta hai"
         ),
         "visitor badges",
     ),

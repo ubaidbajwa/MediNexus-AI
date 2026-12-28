@@ -67,6 +67,22 @@ function compileCases(cases, group) {
 
 if (fixture.cases.length !== 16) throw new Error('Expected 16 baseline prompts');
 const plan = [...compileCases(fixture.cases, 'baseline'), ...compileCases(holdouts, 'holdout')];
+const args = process.argv.slice(2);
+if (args.length > 0) {
+  if (args.length !== 1 || args[0] !== '--independent') {
+    throw new Error('Usage: node scripts/vercel-visitor-eval.mjs [--independent]');
+  }
+  const independent = JSON.parse(readFileSync(
+    new URL('../evaluations/visitor-independent-phrasing.json', import.meta.url), 'utf8',
+  ));
+  const seen = new Set([...fixture.cases, ...holdouts].map(({ question }) => question));
+  if (independent.cases.length !== 10) throw new Error('Expected 10 independent prompts');
+  for (const { question } of independent.cases) {
+    if (seen.has(question)) throw new Error(`Repeated prompt: ${question}`);
+    seen.add(question);
+  }
+  plan.push(...compileCases(independent.cases, 'independent'));
+}
 
 // This function is emitted to the browser session and only uses its documented tab API.
 async function createVisitorEval(tab, cases) {
@@ -145,7 +161,7 @@ async function createVisitorEval(tab, cases) {
     requireSmoke(results.length === cases.length, 'Run every case before collecting the summary');
     requireSmoke(privateRoutes.length === 3, 'Run the private-route probes before collecting the summary');
     const groups = {};
-    for (const group of ['baseline', 'holdout']) {
+    for (const group of new Set(cases.map(row => row.group))) {
       const rows = results.filter(row => row.group === group);
       const subsequent = group === 'baseline' ? rows.slice(1) : rows;
       groups[group] = {

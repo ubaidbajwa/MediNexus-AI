@@ -1,0 +1,55 @@
+{
+  "description": "Frozen synthetic prompts for the unchanged PR #20 Preview. Use the hosted wording and citations associated with each expected passage.",
+  "cases": [
+    {
+      "language": "en",
+      "question": "Where should visitors go for the help desk?",
+      "expected": {"cedar": "cedar-help", "maple": "maple-help"}
+    },
+    {
+      "language": "en",
+      "question": "Which floor has the booking desk?",
+      "expected": {"cedar": null, "maple": "maple-appointment"}
+    },
+    {
+      "language": "en",
+      "question": "Where do I collect a visitor pass?",
+      "expected": {"cedar": "cedar-badges", "maple": null}
+    },
+    {
+      "language": "en",
+      "question": "Can I get a wheelchair at the entrance?",
+      "expected": {"cedar": null, "maple": null}
+    },
+    {
+      "language": "en",
+      "question": "Where is the emergency appointment desk?",
+      "expected": {"cedar": null, "maple": null}
+    },
+    {
+      "language": "ur-Latn",
+      "question": "Help desk ka rasta bata sakte hain?",
+      "expected": {"cedar": "cedar-help", "maple": "maple-help"}
+    },
+    {
+      "language": "ur-Latn",
+      "question": "Booking desk tak kaise pohanchun?",
+      "expected": {"cedar": null, "maple": "maple-appointment"}
+    },
+    {
+      "language": "ur-Latn",
+      "question": "Mehmanon ko visitor pass kahan milta hai?",
+      "expected": {"cedar": "cedar-badges", "maple": null}
+    },
+    {
+      "language": "ur-Latn",
+      "question": "Parking ki fee kitni hai?",
+      "expected": {"cedar": null, "maple": null}
+    },
+    {
+      "language": "ur-Latn",
+      "question": "ICU ka help desk kahan par hai?",
+      "expected": {"cedar": null, "maple": null}
+    }
+  ]
+}
