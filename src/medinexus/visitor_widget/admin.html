@@ -119,11 +119,18 @@
       <p class="state" id="widget-empty">Index a document or select an indexed hospital to preview its widget.</p>
       <div class="result" id="result" hidden>
         <p class="result-title" id="active-document"></p>
+        <div id="pending-publication" hidden>
+          <p>Review the original notice before publishing this version.</p>
+          <p class="hint">SHA-256 <code id="pending-hash"></code></p>
+          <button type="button" id="publish-document">Publish reviewed version</button>
+        </div>
+        <div id="published-widget" hidden>
         <div class="actions"><a class="button" id="preview">Open widget preview</a></div>
         <p class="hint">The local embed is allowed at <span id="active-origin"></span>.</p>
         <label>Embed code <textarea id="embed" rows="4" readonly></textarea></label>
         <div class="actions"><button type="button" class="secondary" id="copy-embed">Copy embed code</button></div>
         <p id="copy-status" class="hint" role="status"></p>
+        </div>
       </div>
     </section>
   </div>

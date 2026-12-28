@@ -34,9 +34,11 @@ With a nonempty account table, only the configured tenant accounts can sign in. 
 ## Upload, preview and replace a notice
 
 1. Add Cedar using the widget ID `cedar-demo` and upload the [fictional Cedar notice](../../configs/demo/cedar-visitor-hours.html). Give it a citation title and choose one of the configured local preview origins.
-2. Open the widget preview and ask “Where is the help desk?” The answer should cite the Cedar notice and its help desk section. The admin page also provides the iframe code for the selected hospital and configured preview origin.
-3. Add Maple using the widget ID `maple-demo` and the [fictional Maple notice](../../configs/demo/maple-visitor-hours.txt). Ask “Where is the appointment desk?” in both previews. Maple has cited evidence for this question and Cedar should return an uncited fallback.
-4. Switch to replacement, select an indexed hospital, and upload a revised fictional notice with a new citation title. Reopen the same preview and check that it cites the revised notice. Subjects removed from the notice should return a fallback when no evidence remains.
+2. Review the staged notice and its SHA-256 in the dashboard, then select **Publish reviewed version**. Open the preview and ask “Where is the help desk?” The answer should cite the Cedar notice and its help desk section. The dashboard provides the iframe code after publication.
+3. Add and publish Maple using the widget ID `maple-demo` and the [fictional Maple notice](../../configs/demo/maple-visitor-hours.txt). Ask “Where is the appointment desk?” in both previews. Maple has cited evidence for this question and Cedar should return an uncited fallback.
+4. Stage a revised notice and confirm that questions return an uncited fallback while review is pending. Publish the replacement and reopen the same preview. Check the revised citation. Subjects removed from the notice should return a fallback when no evidence remains.
+
+Existing local SQLite sources without a publication record need to be uploaded again as replacements and reviewed. Publication binds the hospital, source, document version, upload fingerprint and indexed content. Drafts, expired notices and records whose content no longer matches the staged digest are excluded from visitor search.
 
 TXT, HTML and PDF uploads are limited to 256 KiB. Use one labeled fact per line or paragraph, such as `Help desk location: Beside the main entrance.` PDF citations include page numbers. Scanned PDFs require verified local Poppler and Tesseract provisioning. The TXT and HTML walkthrough uses the default demo and needs no OCR or model downloads.
 
@@ -44,9 +46,10 @@ TXT, HTML and PDF uploads are limited to 256 KiB. Use one labeled fact per line 
 
 | Method and route | Request and expected response |
 |---|---|
-| `GET /onboarding` | Requires admin authentication. Returns `200` with `{"hospitals": [...]}`, sorted by `slug`, with `Cache-Control: no-store`. An empty index returns `{"hospitals": []}`. Each record includes `slug`, `document_title`, `widget_url`, `preview_url`, `allowed_origin` and `document_sha256`. |
-| `POST /onboarding/{slug}` | Requires admin authentication. Send `hospital_name`, `document_title` and `origin` as query parameters and the raw document as the body. Returns `201` with `widget_url`, `preview_url`, `allowed_origin` and `document_sha256`. |
-| `PUT /onboarding/{slug}` | Requires admin authentication. Send the new `document_title` as a query parameter and the raw replacement as the body. Returns `200` with the same fields as `POST`. A rejected replacement leaves the current index active. |
+| `GET /onboarding` | Requires admin authentication. Returns `200` with `{"hospitals": [...]}`, sorted by `slug`, with `Cache-Control: no-store`. Each record includes `slug`, `document_title`, `widget_url`, `preview_url`, `allowed_origin`, `document_sha256`, `publication` and `published`. |
+| `POST /onboarding/{slug}` | Requires admin authentication. Send `hospital_name`, `document_title` and `origin` as query parameters and the raw document as the body. Returns `201` with staged metadata, including `publication` and `published: false`. |
+| `PUT /onboarding/{slug}` | Requires admin authentication. Send the new `document_title` as a query parameter and the raw replacement as the body. Returns `200` with the same fields as `POST`. A rejected intake leaves the current index active. |
+| `POST /onboarding/{slug}/publish` | Requires an admin authorized for the hospital. Send the exact `publication` object from staged metadata as JSON. Returns `204` on publication or `409` when the version, fingerprint, expiry or staged content fails validation. |
 | `POST /hospitals/{slug}/questions` | Send JSON with `question` and optional `language` (`en` or `ur-Latn`). Returns `answer` and `citation`. A fallback has a null citation. |
 
 For uploads set `Content-Type` to `text/plain`, `text/html` or `application/pdf`. Use the generated preview URL to verify the embed against the configured frame origin.

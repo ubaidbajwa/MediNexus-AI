@@ -5,9 +5,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from html.parser import HTMLParser
+from json import dumps
 from pathlib import Path
 from sqlite3 import Connection, connect
 from uuid import NAMESPACE_URL, UUID, uuid5
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from medinexus.core.resource_config import ResourceLimits
 from medinexus.knowledge.document_answers import DocumentChunk, build_chunks
@@ -56,6 +59,23 @@ class IndexedDocument:
     version_id: UUID
     fingerprint: ContentFingerprint
 
+    def publication_identity(self) -> "PublicationIdentity":
+        return PublicationIdentity(
+            source_id=self.source_id,
+            document_id=self.document_id,
+            version_id=self.version_id,
+            sha256=self.fingerprint.sha256,
+        )
+
+
+class PublicationIdentity(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    source_id: UUID
+    document_id: UUID
+    version_id: UUID
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
 
 @dataclass(frozen=True, slots=True)
 class IndexedHospital:
@@ -72,7 +92,8 @@ class HospitalSummary:
     slug: str
     origin: str
     document_title: str
-    document_sha256: str
+    publication: PublicationIdentity
+    published: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,6 +129,12 @@ class HospitalIndex:
                     PRIMARY KEY (slug, position)
                 )"""
             )
+            connection.execute(
+                """CREATE TABLE IF NOT EXISTS hospital_publication (
+                    slug TEXT PRIMARY KEY, intake_digest TEXT NOT NULL,
+                    published INTEGER NOT NULL CHECK (published IN (0, 1))
+                )"""
+            )
         except BaseException:
             connection.close()
             raise
@@ -115,62 +142,151 @@ class HospitalIndex:
 
     def list_hospitals(self, slug: str | None = None) -> tuple[HospitalSummary, ...]:
         """List metadata within the caller's scope, including expired documents."""
-        with closing(self._connect()) as connection:
-            query = "SELECT slug, origin, title, sha FROM hospitals"
-            if slug is None:
-                rows = connection.execute(query + " ORDER BY slug")
-            else:
-                rows = connection.execute(query + " WHERE slug = ?", (slug,))
-            return tuple(
-                HospitalSummary(row_slug, origin, title, fingerprint)
-                for row_slug, origin, title, fingerprint in rows
+        with closing(self._connect()) as connection, connection:
+            connection.execute("BEGIN")
+            rows = (
+                connection.execute("SELECT slug FROM hospitals ORDER BY slug")
+                if slug is None
+                else connection.execute(
+                    "SELECT slug FROM hospitals WHERE slug = ?", (slug,)
+                )
             )
+            summaries = []
+            for (row_slug,) in rows:
+                hospital = self._read(connection, row_slug)
+                if hospital is not None:
+                    summaries.append(
+                        HospitalSummary(
+                            row_slug,
+                            hospital.origin,
+                            hospital.document.title,
+                            hospital.document.publication_identity(),
+                            self._is_published(connection, row_slug, hospital),
+                        )
+                    )
+            return tuple(summaries)
 
     def get(self, slug: str) -> IndexedHospital | None:
         with closing(self._connect()) as connection, connection:
             connection.execute("BEGIN")
-            row = connection.execute(
-                """SELECT origin, expires, first_window, second_window, title, section,
+            hospital = self._read(connection, slug)
+            if hospital is not None and self._is_published(connection, slug, hospital):
+                return hospital
+            return None
+
+    def get_staged(self, slug: str) -> IndexedHospital | None:
+        with closing(self._connect()) as connection, connection:
+            connection.execute("BEGIN")
+            return self._read(connection, slug)
+
+    @staticmethod
+    def _read(connection: Connection, slug: str) -> IndexedHospital | None:
+        row = connection.execute(
+            """SELECT origin, expires, first_window, second_window, title, section,
                           source, document, version, sha, size
                    FROM hospitals WHERE slug = ?""",
-                (slug,),
-            ).fetchone()
-            if row is None:
-                return None
-            (
-                origin,
-                expires,
-                first,
-                second,
-                title,
-                section,
-                source,
-                doc,
-                ver,
-                sha,
-                size,
-            ) = row
-            chunks = tuple(
-                DocumentChunk(heading, passage, page)
-                for heading, passage, page in connection.execute(
-                    """SELECT heading, passage, page FROM hospital_chunks
-                       WHERE slug = ? AND version = ? ORDER BY position""",
-                    (slug, ver),
-                )
-            )
-        return IndexedHospital(
+            (slug,),
+        ).fetchone()
+        if row is None:
+            return None
+        (
             origin,
-            IndexedDocument(
+            expires,
+            first,
+            second,
+            title,
+            section,
+            source,
+            doc,
+            ver,
+            sha,
+            size,
+        ) = row
+        chunks = tuple(
+            DocumentChunk(heading, passage, page)
+            for heading, passage, page in connection.execute(
+                """SELECT heading, passage, page FROM hospital_chunks
+                       WHERE slug = ? AND version = ? ORDER BY position""",
+                (slug, ver),
+            )
+        )
+        try:
+            expires_at = datetime.fromisoformat(expires)
+            identity = IndexedDocument(
                 title,
                 UUID(source),
                 UUID(doc),
                 UUID(ver),
                 ContentFingerprint(sha256=sha, size_bytes=size),
-            ),
-            datetime.fromisoformat(expires),
+            )
+        except (AttributeError, TypeError, ValueError):
+            return None
+        if expires_at.tzinfo is None:
+            return None
+        return IndexedHospital(
+            origin,
+            identity,
+            expires_at,
             (first, second) if first and second else None,
             section,
             chunks,
+        )
+
+    @staticmethod
+    def _digest(slug: str, hospital: IndexedHospital) -> str:
+        document = hospital.document
+        record = (
+            slug,
+            document.publication_identity().model_dump(mode="json"),
+            document.title,
+            document.fingerprint.size_bytes,
+            hospital.origin,
+            hospital.expires_at.isoformat(),
+            hospital.visitor_hours,
+            hospital.visitor_section,
+            [(chunk.heading, chunk.text, chunk.page) for chunk in hospital.chunks],
+        )
+        return sha256(dumps(record, sort_keys=True).encode()).hexdigest()
+
+    def _is_published(
+        self, connection: Connection, slug: str, hospital: IndexedHospital
+    ) -> bool:
+        row = connection.execute(
+            "SELECT intake_digest FROM hospital_publication "
+            "WHERE slug = ? AND published = 1",
+            (slug,),
+        ).fetchone()
+        return (
+            row is not None
+            and hospital.expires_at > datetime.now(UTC)
+            and row[0] == self._digest(slug, hospital)
+        )
+
+    def publish(self, slug: str, approval: PublicationIdentity) -> bool:
+        with closing(self._connect()) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            hospital = self._read(connection, slug)
+            if (
+                hospital is None
+                or hospital.expires_at <= datetime.now(UTC)
+                or hospital.document.publication_identity() != approval
+            ):
+                return False
+            result = connection.execute(
+                """UPDATE hospital_publication SET published = 1
+                   WHERE slug = ? AND intake_digest = ?""",
+                (slug, self._digest(slug, hospital)),
+            )
+            return result.rowcount == 1
+
+    def _mark_pending(
+        self, connection: Connection, slug: str, hospital: IndexedHospital
+    ) -> None:
+        connection.execute(
+            """INSERT INTO hospital_publication VALUES (?, ?, 0)
+               ON CONFLICT(slug) DO UPDATE
+               SET intake_digest = excluded.intake_digest, published = 0""",
+            (slug, self._digest(slug, hospital)),
         )
 
     @staticmethod
@@ -217,6 +333,7 @@ class HospitalIndex:
             if result.rowcount != 1:
                 return False
             self._store_chunks(connection, slug, hospital)
+            self._mark_pending(connection, slug, hospital)
             return True
 
     def replace(
@@ -245,6 +362,7 @@ class HospitalIndex:
                 return False
             connection.execute("DELETE FROM hospital_chunks WHERE slug = ?", (slug,))
             self._store_chunks(connection, slug, replacement)
+            self._mark_pending(connection, slug, replacement)
             return True
 
 
