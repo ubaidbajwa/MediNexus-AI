@@ -117,6 +117,38 @@ def test_supabase_staging_routes_preserve_citations_and_tenant_scope() -> None:
         ("cedar", "Booking counter kis manzil par hai?", "ur-Latn", None, None),
         ("maple", "Visitor badge kidhar milega?", "ur-Latn", None, None),
         ("maple", "ICU booking counter kis manzil par hai?", "ur-Latn", None, None),
+        (
+            "cedar",
+            "Help desk location bata dein?",
+            "ur-Latn",
+            "Maghribi darwaze ke paas hai.",
+            "Cedar · Help desk location · Page 2",
+        ),
+        (
+            "maple",
+            "Help desk location bata dein?",
+            "ur-Latn",
+            "Help desk east lobby ke samne hai.",
+            "Maple · Help desk location",
+        ),
+        (
+            "cedar",
+            "Visitor pass kahan?",
+            "ur-Latn",
+            "Visitor badge security desk se lein.",
+            "Cedar FAQ · Visitor badges",
+        ),
+        (
+            "maple",
+            "Booking counter kahan hai?",
+            "ur-Latn",
+            "Appointment desk pehli manzil par hai.",
+            "Maple · Appointment desk",
+        ),
+        ("maple", "Visitor pass kahan?", "ur-Latn", None, None),
+        ("cedar", "Booking counter kahan hai?", "ur-Latn", None, None),
+        ("maple", "ICU booking counter kahan hai?", "ur-Latn", None, None),
+        ("cedar", "Emergency help desk location bata dein?", "ur-Latn", None, None),
     ],
 )
 def test_bilingual_catalog_paraphrases(

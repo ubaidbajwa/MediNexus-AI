@@ -49,3 +49,52 @@ Seven additional browser checks passed. “Help desk kidhar hai?” returned eac
 | Roman Urdu asks | 16 | 1.686 s | 1.985 s | 1.985 s |
 
 First Ask took **2.421 s**. This was one sequential browser run, with runtime cold-start state unverified. The change rewrites bounded whole-question paraphrases in process before the existing vector search and confidence checks. It uses the same number of Supabase calls and the same thresholds. The new Cedar badge fixture uses the pilot’s 30-day publication window.
+
+## Protected Preview redeploy evaluation
+
+Once the new Preview is ready, run `node scripts/vercel-visitor-eval.mjs` and load its generated JavaScript in an authenticated Computer Use session. Open the exact Preview home in the authorized Chrome profile and use a separate browser tab for the route probes.
+
+```js
+const evaluation = await createVisitorEval(previewTab, visitorEvalPlan);
+const result = await evaluation.runAll(probeTab);
+nodeRepl.write(result);
+if (!result.pass) throw new Error('Protected Preview evaluation failed');
+```
+
+If the browser session has a shorter call timeout, use `runNext()` in batches, then call `checkPrivateRoutes(probeTab)` and `summary()`. The runner reads the tracked 16-prompt fixture and sends each prompt to both widgets. It keeps the baseline distinct from the holdouts, checks exact answers and citations, and rejects stale citation text on fallback. The runner uses the existing browser session for authenticated Preview access and requires no application credentials. It is invoked after a redeploy from that session.
+
+### Redeploy results
+
+The [new protected Preview](https://medinexus-widget-staging-qfjjyqtqj-persona-8a22.vercel.app/) passed **32/32** baseline checks, including **16/16** cited answers, **8/8** unsupported fallbacks, and **8/8** tenant-isolation checks.
+
+The holdout set passed **10/14**. Both English citation checks, all four unsupported fallbacks, and all four tenant-isolation checks passed. The four Roman Urdu citation misses returned an uncited fallback.
+
+| Roman Urdu holdout | Missed citation |
+| --- | --- |
+| Help desk location bata dein? | Cedar and Maple help desks |
+| Visitor pass kahan? | Cedar badges |
+| Booking counter kahan hai? | Maple appointment desk |
+
+| Browser timing scope | Samples | p50 | p95 |
+| --- | ---: | ---: | ---: |
+| Subsequent baseline asks | 31 | 1.299 s | 1.819 s |
+| Subsequent baseline English asks | 15 | 1.310 s | 1.848 s |
+| Baseline Roman Urdu asks | 16 | 1.259 s | 1.611 s |
+| Holdout asks | 14 | 1.244 s | 1.360 s |
+
+The first Ask took **2.877 s**. Timing starts immediately before Ask and ends after observing the rendered answer and citation together. This run uses a single DOM read for both values, so measurements include different automation overhead from the earlier run. Runtime cold-start state was unverified. Admin, onboarding, and upload GET probes returned the application’s Not Found response. Public uploads remain disabled.
+
+### Roman Urdu citation regression rerun
+
+The [fixed protected Preview](https://medinexus-widget-staging-hesz5t93i-persona-8a22.vercel.app/) passed **32/32 baseline** and **14/14 former holdout** checks. Cedar and Maple both cited their own help desks for “Help desk location bata dein?”. Cedar retained page 2. “Visitor pass kahan?” cited Cedar badges and fell back on Maple. “Booking counter kahan hai?” cited Maple appointments and fell back on Cedar. All unsupported prompts still returned uncited fallbacks. Admin, onboarding, and upload probes returned the application’s Not Found response.
+
+The three phrases are now covered by full-question normalization and count as regression cases. This rerun gives no independent estimate of accuracy for unseen wording. The change uses the existing confidence checks and the same number of database calls.
+
+| Browser timing scope | Samples | Previous p50 | Current p50 | Previous p95 | Current p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Subsequent baseline asks | 31 | 1.299 s | 1.805 s | 1.819 s | 2.055 s |
+| Subsequent baseline English asks | 15 | 1.310 s | 1.777 s | 1.848 s | 2.055 s |
+| Baseline Roman Urdu asks | 16 | 1.259 s | 1.805 s | 1.611 s | 2.286 s |
+| Former holdout asks | 14 | 1.244 s | 1.767 s | 1.360 s | 2.002 s |
+
+First Ask took **2.429 s**, compared with **2.877 s** previously. Both runs used the same browser timing boundary. The subsequent asks were slower in the rerun. One sequential run per deployment does not establish the cause, and server cold-start state was unverified.
