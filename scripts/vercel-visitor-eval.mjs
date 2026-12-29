@@ -1,4 +1,7 @@
 // Emit a self-contained script for an authenticated Computer Use browser session.
+// Generate the isolated pgvector suite with --publication <deployment-origin>.
+// Load the script in Bajwa Chrome and use createVisitorEval(tab, visitorEvalPlan).
+// Pass a separate tab in the same profile to runAll(probeTab) for the GET probes.
 import { readFileSync } from 'node:fs';
 
 const fixture = JSON.parse(readFileSync(
@@ -74,11 +77,31 @@ function compileCases(cases, group, tenants = ['cedar', 'maple']) {
 }
 
 if (fixture.cases.length !== 16) throw new Error('Expected 16 baseline prompts');
-const plan = [...compileCases(fixture.cases, 'baseline'), ...compileCases(holdouts, 'holdout')];
 const args = process.argv.slice(2);
-if (args.length > 0) {
+const publication = args[0] === '--publication';
+let publicationOrigin = null;
+let plan = [...compileCases(fixture.cases, 'baseline'), ...compileCases(holdouts, 'holdout')];
+if (publication) {
+  if (args.length !== 2
+    || !/^https:\/\/medinexus-publication-preview-[a-z0-9]+-persona-8a22\.vercel\.app$/.test(args[1])) {
+    throw new Error('Use --publication <isolated publication deployment origin without a path>');
+  }
+  publicationOrigin = args[1];
+  const citation = 'Cedar Visitor Notice v2 · Help desk location';
+  plan = [
+    ['cedar', 'en', 'Where is the help desk?', 'The help desk is by the north gate.', citation, 'cited'],
+    ['cedar', 'ur-Latn', 'Help desk location', 'Help desk shumali gate ke paas hai.', citation, 'cited'],
+    ['cedar', 'en', 'Where is the cloakroom location?', noAnswer[0], null, 'unsupported'],
+    ['cedar', 'ur-Latn', 'Cloakroom kidhar hai?', noAnswer[1], null, 'unsupported'],
+    ['maple', 'en', 'Where is bicycle parking?', noAnswer[0], null, 'unsupported'],
+    ['maple', 'ur-Latn', 'Cycle parking kahan hai?', noAnswer[1], null, 'unsupported'],
+    ['maple', 'en', 'Where is the help desk?', noAnswer[0], null, 'tenant-isolation'],
+  ].map(([tenant, language, question, answer, citation, category]) => ({
+    group: 'publication', tenant, language, question, answer, citation, category,
+  }));
+} else if (args.length > 0) {
   if (args.length !== 1 || !['--independent', '--birch', '--semantic'].includes(args[0])) {
-    throw new Error('Use --independent, --birch, or --semantic');
+    throw new Error('Use --independent, --birch, --semantic, or --publication <origin>');
   }
   const independent = JSON.parse(readFileSync(
     new URL('../evaluations/visitor-independent-phrasing.json', import.meta.url), 'utf8',
@@ -109,7 +132,11 @@ if (args.length > 0) {
 // This function is emitted to the browser session and only uses its documented tab API.
 async function createVisitorEval(tab, cases) {
   const preview = new URL(await tab.url());
-  requireStagingOrigin(preview.origin);
+  if (visitorPublicationOrigin !== null) {
+    requireSmoke(preview.origin === visitorPublicationOrigin, 'Open the specified publication deployment');
+  } else {
+    requireStagingOrigin(preview.origin);
+  }
   requireSmoke(preview.href === `${preview.origin}/`, 'Open the exact Preview home URL');
   const frames = {
     cedar: tab.playwright.frameLocator('iframe[title="Cedar Hospital visitor assistant"]'),
@@ -214,4 +241,5 @@ async function createVisitorEval(tab, cases) {
 }
 
 process.stdout.write(`${smokeSource}\n\n${createVisitorEval.toString()}\n\n`);
+process.stdout.write(`const visitorPublicationOrigin = ${JSON.stringify(publicationOrigin)};\n`);
 process.stdout.write(`const visitorEvalPlan = ${JSON.stringify(plan, null, 2)};\n`);
