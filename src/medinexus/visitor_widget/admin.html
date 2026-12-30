@@ -68,10 +68,12 @@
 <header><div><strong>MediNexus</strong><p>Local admin</p></div></header>
 <main>
   <h1>Hospital onboarding</h1>
+  <button type="button" id="admin-logout" class="secondary" hidden>Sign out</button>
   <p class="intro">Index a synthetic FAQ for a fictional hospital, then preview its visitor widget.</p>
   <div class="workspace">
     <form class="panel" aria-label="Hospital document"
-      data-assigned-hospital="__ASSIGNED_HOSPITAL__">
+      data-assigned-hospital="__ASSIGNED_HOSPITAL__"
+      data-csrf-token="__ADMIN_CSRF_TOKEN__">
       <fieldset class="upload-fields" id="upload-fields">
         <label>Action
           <select name="action">
