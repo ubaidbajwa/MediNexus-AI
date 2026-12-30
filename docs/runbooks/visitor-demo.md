@@ -31,6 +31,22 @@ Configure separate passwords of at least 16 characters in the server process thr
 
 With a nonempty account table, only the configured tenant accounts can sign in. Each admin sees only their hospital's catalog entry, uses the assigned widget ID for the first upload, and can replace that hospital's active document. The API returns `403` for another hospital's upload or replacement. An empty account table retains the existing single-admin rehearsal setup. This account configuration is for a loopback synthetic demo. Production identity and deployment are separate milestones.
 
+### Try the local HTTPS admin session prototype
+
+Use the tenant configuration above and add `admin_session_origin = "https://localhost:8773"` at the top level of the local TOML. Keep the widget origin on `127.0.0.1` and use your trusted local TLS certificate for `localhost`. Exposing the HTTPS listener only on loopback keeps the prototype local. The widget origins in the configuration still control embedding.
+
+```powershell
+uv run --locked --offline --no-sync uvicorn medinexus.visitor_demo:app --host 127.0.0.1 --port 8773 --no-proxy-headers --ssl-certfile <local-cert> --ssl-keyfile <local-key>
+```
+
+Open [local HTTPS admin](https://localhost:8773/admin). The dashboard uses a host-only Secure, HttpOnly, SameSite Strict cookie. Writes require the exact HTTPS admin origin and a session-specific CSRF token. Sessions expire after 15 minutes and **Sign out** revokes the local session immediately. The in-memory prototype uses one process and clears sessions on restart.
+
+To open the generated widget URLs, run a second loopback listener on port 8765 with the same session-enabled TOML and SQLite path. Run both listeners directly and keep proxy-header processing disabled. Admin routes require the configured HTTPS origin and bound listener port. Admin and onboarding requests on the HTTP widget listener return 404.
+
+```powershell
+uv run --locked --offline --no-sync uvicorn medinexus.visitor_demo:app --host 127.0.0.1 --port 8765 --no-proxy-headers
+```
+
 ## Upload, preview and replace a notice
 
 1. Add Cedar using the widget ID `cedar-demo` and upload the [fictional Cedar notice](../../configs/demo/cedar-visitor-hours.html). Give it a citation title and choose one of the configured local preview origins.

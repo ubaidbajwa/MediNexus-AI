@@ -6,15 +6,17 @@ from pathlib import Path
 from secrets import compare_digest
 from tomllib import load
 from typing import Annotated
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
-from fastapi.responses import FileResponse, HTMLResponse
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.security import HTTPBasic
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from medinexus.admin_sessions import AdminSessions
 from medinexus.api.middleware.body_limit import RequestBodyLimitMiddleware
 from medinexus.knowledge.document_answers import retrieve_passage
 from medinexus.knowledge.documents import DocumentFormat
@@ -91,6 +93,12 @@ class _DemoConfig(BaseModel):
     admin_username: str = Field(min_length=1, max_length=64)
     fixture: _FixtureConfig
     tenant_admins: dict[_TenantKey, _TenantKey] = Field(default_factory=dict)
+    admin_session_origin: (
+        Annotated[
+            str, Field(pattern=r"^https://(?:localhost|127\.0\.0\.1):[0-9]{1,5}$")
+        ]
+        | None
+    ) = None
 
 
 with Path(getenv("MEDINEXUS_DEMO_CONFIG", "configs/visitor-demo.toml")).open(
@@ -109,6 +117,15 @@ if _DEFAULT is None:
     raise ValueError("Invalid synthetic visitor FAQ configuration.")
 
 _HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+_ADMIN_HEADERS = {
+    **_HEADERS,
+    "Content-Security-Policy": (
+        "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; "
+        "connect-src 'self'; frame-ancestors 'none'; "
+        "base-uri 'none'; form-action 'none'"
+    ),
+    "Referrer-Policy": "same-origin",
+}
 _ORIGINS = frozenset(_CONFIG.allowed_origins)
 _INDEX = HospitalIndex(
     Path(getenv("MEDINEXUS_DEMO_DB", "data/local/visitor-demo.sqlite3"))
@@ -121,20 +138,84 @@ _FORMATS = {
 _Slug = Annotated[str, PathParam(pattern=_SLUG_PATTERN, max_length=40)]
 _Label = Annotated[str, Query(min_length=1, max_length=100)]
 _LOGIN = HTTPBasic(realm="MediNexus local onboarding")
+_ADMIN_COOKIE = "__Host-medinexus-admin"
+_ADMIN_SESSIONS = AdminSessions()
 
 
-def _require_admin(
-    credentials: Annotated[HTTPBasicCredentials, Depends(_LOGIN)],
-) -> str | None:
+def _validate_session_configuration() -> None:
+    origin = _CONFIG.admin_session_origin
+    if origin is None:
+        return
+    admin_url = urlsplit(origin)
+    if (
+        not _CONFIG.tenant_admins
+        or not admin_url.port
+        or admin_url.hostname == urlsplit(_CONFIG.widget_origin).hostname
+    ):
+        raise ValueError(
+            "Local admin sessions require tenant accounts and a separate host."
+        )
+
+
+_validate_session_configuration()
+
+
+def _require_admin_origin(request: Request) -> None:
+    origin = _CONFIG.admin_session_origin
+    server = request.scope.get("server")
+    if (
+        origin is None
+        or server is None
+        or server[1] != urlsplit(origin).port
+        or str(request.base_url).rstrip("/") != origin
+    ):
+        raise HTTPException(status_code=404)
+
+
+def _check_admin_write_origin(request: Request) -> None:
+    if request.headers.getlist("origin") != [_CONFIG.admin_session_origin]:
+        raise HTTPException(status_code=403, detail="Untrusted admin origin.")
+
+
+async def _require_admin(request: Request) -> str | None:
+    if _CONFIG.admin_session_origin is None:
+        credentials = await _LOGIN(request)
+        if credentials is None:
+            raise _invalid_admin_login()
+        return _authenticate_admin(credentials.username, credentials.password)
+
+    _require_admin_origin(request)
+    session = _ADMIN_SESSIONS.get(request.cookies.get(_ADMIN_COOKIE, ""))
+    if (
+        session is None
+        or _CONFIG.tenant_admins.get(session.username) != session.hospital
+    ):
+        if request.method == "GET" and request.url.path == "/admin":
+            raise HTTPException(
+                status_code=303, headers={**_HEADERS, "Location": "/admin/login"}
+            )
+        raise HTTPException(status_code=401, detail="Sign in as a local admin.")
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        _check_admin_write_origin(request)
+        supplied_tokens = request.headers.getlist("x-csrf-token")
+        if len(supplied_tokens) != 1 or not compare_digest(
+            supplied_tokens[0].encode(), session.csrf_token.encode()
+        ):
+            raise HTTPException(status_code=403, detail="Invalid CSRF token.")
+    request.state.admin_csrf_token = session.csrf_token
+    return session.hospital
+
+
+def _authenticate_admin(username: str, submitted_password: str) -> str | None:
     if _CONFIG.tenant_admins:
-        slug = _CONFIG.tenant_admins.get(credentials.username)
+        slug = _CONFIG.tenant_admins.get(username)
         if slug is not None:
-            suffix = credentials.username.upper().replace("-", "_")
+            suffix = username.upper().replace("-", "_")
             password = getenv(f"MEDINEXUS_DEMO_TENANT_PASSWORD_{suffix}")
             if (
                 password
                 and len(password) >= 16
-                and compare_digest(credentials.password.encode(), password.encode())
+                and compare_digest(submitted_password.encode(), password.encode())
             ):
                 return slug
         raise _invalid_admin_login()
@@ -144,10 +225,8 @@ def _require_admin(
         raise HTTPException(
             status_code=503, detail="Local admin login is unconfigured."
         )
-    user_matches = compare_digest(
-        credentials.username.encode(), _CONFIG.admin_username.encode()
-    )
-    password_matches = compare_digest(credentials.password.encode(), password.encode())
+    user_matches = compare_digest(username.encode(), _CONFIG.admin_username.encode())
+    password_matches = compare_digest(submitted_password.encode(), password.encode())
     if not (user_matches and password_matches):
         raise _invalid_admin_login()
     return None
@@ -170,6 +249,9 @@ def _require_hospital_scope(admin_scope: str | None, slug: str) -> None:
 
 
 def _check_upload_origin(request: Request) -> None:
+    if _CONFIG.admin_session_origin is not None:
+        # The session dependency requires the exact admin origin and a CSRF token.
+        return
     origin = request.headers.get("origin")
     if origin is not None and origin not in _ORIGINS:
         raise HTTPException(status_code=403, detail="Untrusted onboarding origin.")
@@ -239,7 +321,7 @@ def widget_script() -> FileResponse:
 
 
 @app.get("/admin", response_class=HTMLResponse)
-def onboarding_screen(admin_scope: _AdminScope) -> HTMLResponse:
+def onboarding_screen(request: Request, admin_scope: _AdminScope) -> HTMLResponse:
     options = "".join(
         f'<option value="{origin}">{origin}</option>'
         for origin in _CONFIG.allowed_origins
@@ -248,16 +330,78 @@ def onboarding_screen(admin_scope: _AdminScope) -> HTMLResponse:
         (_ASSETS / "admin.html")
         .read_text(encoding="utf-8")
         .replace("<!-- allowed-origins -->", options)
-        .replace("__ASSIGNED_HOSPITAL__", admin_scope or ""),
+        .replace("__ASSIGNED_HOSPITAL__", admin_scope or "")
+        .replace(
+            "__ADMIN_CSRF_TOKEN__", getattr(request.state, "admin_csrf_token", "")
+        ),
+        headers=_ADMIN_HEADERS,
+    )
+
+
+@app.get("/admin/login", response_class=FileResponse)
+def admin_login_page(request: Request) -> FileResponse:
+    _require_admin_origin(request)
+    return FileResponse(
+        _ASSETS / "admin-login.html",
+        media_type="text/html",
         headers={
-            **_HEADERS,
-            "Content-Security-Policy": (
-                "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; "
-                "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
-                "form-action 'none'"
-            ),
+            **_ADMIN_HEADERS,
+            "Content-Security-Policy": _ADMIN_HEADERS[
+                "Content-Security-Policy"
+            ].replace("form-action 'none'", "form-action 'self'"),
         },
     )
+
+
+@app.post("/admin/login")
+async def admin_login(request: Request) -> RedirectResponse:
+    _require_admin_origin(request)
+    _check_admin_write_origin(request)
+    media_type = request.headers.get("content-type", "").split(";", 1)[0]
+    if media_type != "application/x-www-form-urlencoded":
+        raise HTTPException(status_code=415, detail="Expected a sign-in form.")
+    try:
+        fields = parse_qs(
+            (await request.body()).decode("ascii"),
+            strict_parsing=True,
+            max_num_fields=2,
+            errors="strict",
+        )
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid sign-in form.") from None
+    if fields.keys() != {"username", "password"}:
+        raise HTTPException(status_code=400, detail="Invalid sign-in form.")
+    username = fields["username"][0]
+    try:
+        hospital = _authenticate_admin(username, fields["password"][0])
+    except HTTPException:
+        raise HTTPException(
+            status_code=401, detail="Invalid admin login.", headers=_HEADERS
+        ) from None
+    if hospital is None:
+        raise HTTPException(
+            status_code=401, detail="A hospital admin account is required."
+        )
+    _ADMIN_SESSIONS.revoke(request.cookies.get(_ADMIN_COOKIE, ""))
+    key = _ADMIN_SESSIONS.create(username, hospital)
+    if key is None:
+        raise HTTPException(
+            status_code=503, detail="Local admin sessions are at capacity."
+        )
+    response = RedirectResponse("/admin", status_code=303, headers=_HEADERS)
+    response.set_cookie(
+        _ADMIN_COOKIE, key, secure=True, httponly=True, samesite="strict"
+    )
+    return response
+
+
+@app.post("/admin/logout")
+def admin_logout(request: Request, admin_scope: _AdminScope) -> Response:
+    _require_admin_origin(request)
+    _ADMIN_SESSIONS.revoke(request.cookies.get(_ADMIN_COOKIE, ""))
+    response = Response(status_code=204, headers=_HEADERS)
+    response.delete_cookie(_ADMIN_COOKIE, secure=True, httponly=True, samesite="strict")
+    return response
 
 
 @app.get("/admin.js", response_class=FileResponse)

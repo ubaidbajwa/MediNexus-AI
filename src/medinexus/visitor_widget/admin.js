@@ -1,4 +1,6 @@
 const form = document.querySelector("form");
+const csrfToken = form.dataset.csrfToken;
+const csrfHeaders = csrfToken ? { "X-CSRF-Token": csrfToken } : {};
 const assignedHospital = form.dataset.assignedHospital;
 if (assignedHospital) {
   const slug = form.elements.namedItem("slug");
@@ -35,6 +37,23 @@ let loadingHospitals = false;
 let pendingHospitalLoad;
 let selectedDocument;
 
+const logoutButton = document.querySelector("#admin-logout");
+logoutButton.hidden = !csrfToken;
+logoutButton.addEventListener("click", async () => {
+  logoutButton.disabled = true;
+  try {
+    const response = await fetch("/admin/logout", { method: "POST", headers: csrfHeaders });
+    if (response.ok || response.status === 401) {
+      location.replace("/admin/login");
+      return;
+    }
+  } catch {
+    // Keep the dashboard open when sign-out could not be confirmed.
+  }
+  showStatus("Could not sign out. Try again.", statusText, true);
+  logoutButton.disabled = false;
+});
+
 function showStatus(message, target = statusText, error = false) {
   target.textContent = message;
   target.classList.toggle("error", error);
@@ -65,7 +84,7 @@ publishButton.addEventListener("click", async () => {
     const response = await fetch("/onboarding/" + encodeURIComponent(hospital.slug) + "/publish", {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...csrfHeaders },
       body: JSON.stringify(hospital.publication),
     });
     if (!response.ok) {
@@ -203,7 +222,7 @@ form.addEventListener("submit", async (event) => {
     const response = await fetch("/onboarding/" + encodeURIComponent(slug) + "?" + parameters, {
       method: creating ? "POST" : "PUT",
       credentials: "same-origin",
-      headers: { "Content-Type": type },
+      headers: { "Content-Type": type, ...csrfHeaders },
       body: file,
     });
     const payload = await response.json().catch(() => null);
