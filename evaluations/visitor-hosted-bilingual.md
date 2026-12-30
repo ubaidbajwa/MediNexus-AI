@@ -198,3 +198,35 @@ covered the requested 90 checks on the protected deployment. Semantic browser
 p50/p95 were **1.637/2.416 s**, compared with **1.672/2.126 s** on the prior E5
 Preview. The sequential timings do not isolate the cost of rescoring. Admin,
 onboarding and upload routes returned the application's Not Found response.
+
+### Bounded concurrent visitor rehearsal
+
+The unchanged [protected E5 Preview](https://medinexus-widget-staging-er768ylvr-persona-8a22.vercel.app/)
+was exercised from 2026-12-28 21:34:59 to 21:37:07 UTC using authenticated
+Chrome and synthetic prompts. The pre-set cap was 38 submissions, three per
+burst, with at least four seconds after each batch. Stop conditions were
+an 8-second answer deadline, any browser/API error, or mismatched answer or
+citation. Two warm-ups preceded six solo Birch requests and alternating
+triplets with two Birch workers or two Cedar workers. The same Birch shuttle
+query and approved Roman Urdu wording were used for the target throughout.
+
+| Condition | Birch target samples | Target p50 | Target p95 | All samples | All p50 | All p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Birch alone | 6 | 1.588 s | 2.477 s | 6 | 1.588 s | 2.477 s |
+| Birch with two Birch workers | 5 | 2.105 s | 2.334 s | 15 | 2.065 s | 2.419 s |
+| Birch with two Cedar workers | 5 | 2.205 s | 2.288 s | 15 | 1.922 s | 2.288 s |
+
+All **38/38** submissions, including warm-ups, rendered the expected
+tenant-specific cited answer. There were zero browser timeouts and no observed
+429 or 5xx signals in the widget or browser logs. Vercel runtime warning and
+error logs returned no entries for the measured window. The request-status
+aggregate requires Observability Plus and was unavailable on the existing
+plan. Admin, onboarding and upload route probes still returned Not Found.
+
+The mixed burst raised Birch p50 by 617 ms versus solo and by 100 ms versus
+same-tenant bursts. All three click acknowledgements preceded the first observed
+answer in each burst, with acknowledgement spans of 68–648 ms. This measures
+overlap from the browser and does not verify server-side concurrency. p95 uses
+nearest rank, which is the maximum for these sample sizes. Browser automation
+overhead and the small sample limit conclusions about tenant contention and
+production capacity.

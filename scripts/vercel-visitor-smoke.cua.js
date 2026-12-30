@@ -7,6 +7,10 @@ const fallback = "I couldn't verify that from the available hospital documents."
 const cedarCitation = 'Cedar Pilot Notice · Help desk location · Page 2';
 const mapleCitation = 'Maple Pilot Notice · Help desk location';
 const appointmentCitation = 'Maple Pilot Notice · Appointment desk';
+const hospitalTestOrigin = 'https://hospital-test.evgroundtruth.com';
+const blockedHospitalTestOrigin = 'https://hospital-block-test.evgroundtruth.com';
+const hospitalTestWidget = 'https://widget-test.evgroundtruth.com/hospitals/cedar/widget';
+const hospitalTestCitation = 'Cedar Visitor Notice v2 · Help desk location';
 
 function requireSmoke(condition, message) {
   if (!condition) throw new Error(message);
@@ -89,4 +93,67 @@ async function verifyOffOriginFrame(tab, visitorUrl) {
   const logs = await tab.dev.logs({ filter: 'frame-ancestors', limit: 20 });
   requireSmoke(logs.some(log => log.message.includes(new URL(visitorUrl).origin) && /violat|block|refus/i.test(log.message)), 'No browser CSP block was observed for the live Cedar widget');
   return 'Browser blocked the live widget on the unapproved origin';
+}
+
+// Pass three tabs from the same signed-in browser profile to
+// runProtectedHospitalFrameSmoke. Open the widget top-level first to sign in.
+// The checks reload each parent so that results come from this run.
+async function verifyProtectedHospitalCitation(widgetTab, parentTab) {
+  requireSmoke(await widgetTab.url() === hospitalTestWidget, 'Open the protected widget directly first');
+  await widgetTab.playwright.getByRole('heading', { name: 'Visitor assistant' })
+    .waitFor({ state: 'visible', timeout: 10000 });
+  requireSmoke(await parentTab.url() === `${hospitalTestOrigin}/`, 'Open the approved hospital test page');
+  await parentTab.reload();
+  requireSmoke(await parentTab.url() === `${hospitalTestOrigin}/`, 'The approved parent redirected during the smoke test');
+  const selector = 'iframe[title="Cedar Hospital visitor assistant"]';
+  requireSmoke(await parentTab.playwright.locator(selector).getAttribute('src') === hospitalTestWidget,
+    'The approved parent must target the protected Cedar widget');
+  const frame = parentTab.playwright.frameLocator(selector);
+  await frame.getByRole('combobox', { name: 'Answer language' }).selectOption('en');
+  const input = frame.getByRole('textbox', { name: 'Ask a visitor question' });
+  await input.fill('Where is the help desk?');
+  await input.press('Enter');
+  await frame.getByText('The help desk is by the north gate.', { exact: true })
+    .waitFor({ state: 'visible', timeout: 15000 });
+  await frame.getByText(`Source: ${hospitalTestCitation}`, { exact: true })
+    .waitFor({ state: 'visible', timeout: 5000 });
+  return { parent: hospitalTestOrigin, citation: hospitalTestCitation };
+}
+
+async function verifyProtectedHospitalFrameBlock(blockedTab) {
+  requireSmoke(await blockedTab.url() === `${blockedHospitalTestOrigin}/`,
+    'Open the controlled unapproved hospital test page');
+  const navigationStartedAt = Date.now();
+  await blockedTab.reload();
+  requireSmoke(await blockedTab.url() === `${blockedHospitalTestOrigin}/`,
+    'The controlled unapproved parent redirected during the smoke test');
+  await blockedTab.playwright.getByRole('heading', { name: 'Cedar Hospital visitor test' })
+    .waitFor({ state: 'visible', timeout: 10000 });
+  const selector = 'iframe[title="Cedar Hospital visitor assistant"]';
+  requireSmoke(await blockedTab.playwright.locator(selector).getAttribute('src') === hospitalTestWidget,
+    'The unapproved parent must target the same protected Cedar widget');
+  await blockedTab.playwright.waitForLoadState({ state: 'load', timeout: 10000 });
+  const child = blockedTab.playwright.frameLocator(selector);
+  requireSmoke(!(await child.getByRole('heading', { name: 'Visitor assistant' }).isVisible()),
+    'The widget rendered under the unapproved parent');
+  requireSmoke(!(await child.getByRole('heading', { name: 'Log in to Vercel' }).isVisible()),
+    'Vercel login intercepted the iframe before widget policy could be verified');
+  const denial = child.getByText('Widget embedding is not allowed from this origin.', { exact: true });
+  if (await denial.isVisible()) {
+    return { parent: blockedHospitalTestOrigin, blockedBy: 'widget origin check' };
+  }
+  const logs = await blockedTab.dev.logs({ filter: 'frame-ancestors', limit: 20 });
+  requireSmoke(logs.some(({ message, timestamp }) =>
+    Date.parse(timestamp) >= navigationStartedAt
+    && message.includes(new URL(hospitalTestWidget).origin)
+    && message.includes('frame-ancestors')
+    && /violat|block|refus/i.test(message)
+    && !/report.only/i.test(message)), 'No widget origin denial or enforced frame-ancestors violation was observed');
+  return { parent: blockedHospitalTestOrigin, blockedBy: 'frame-ancestors' };
+}
+
+async function runProtectedHospitalFrameSmoke(widgetTab, parentTab, blockedTab) {
+  const allowed = await verifyProtectedHospitalCitation(widgetTab, parentTab);
+  const blocked = await verifyProtectedHospitalFrameBlock(blockedTab);
+  return { allowed, blocked };
 }
