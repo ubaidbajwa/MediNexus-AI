@@ -3,12 +3,14 @@
 import asyncio
 import re
 import socket
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Protocol
 
 import pytest
 import uvicorn
 from fastapi.testclient import TestClient
-from httpx2 import AsyncClient, Response
+from httpx import AsyncClient
 from starlette.types import Receive, Scope, Send
 
 from medinexus import visitor_demo
@@ -19,6 +21,18 @@ _ORIGIN = "https://localhost:8773"
 _COOKIE = "__Host-medinexus-admin"
 _NOTICE = b"Help desk location: The help desk is by the blue gate."
 _TEST_PASSWORDS = {"cedar": "your_password_here", "maple": "example_password"}
+
+
+class _TestClientResponse(Protocol):
+    """Response fields shared by Starlette's supported test transports."""
+
+    @property
+    def status_code(self) -> int: ...
+
+    @property
+    def headers(self) -> Mapping[str, str]: ...
+
+    def json(self) -> dict[str, object]: ...
 
 
 @pytest.fixture
@@ -48,7 +62,7 @@ def admin_client(
     return TestClient(visitor_demo.app, base_url=_ORIGIN, follow_redirects=False), clock
 
 
-def _login(client: TestClient, tenant: str = "cedar") -> Response:
+def _login(client: TestClient, tenant: str = "cedar") -> _TestClientResponse:
     return client.post(
         "/admin/login",
         data={
@@ -67,7 +81,9 @@ def _csrf(client: TestClient) -> str:
     return match[1]
 
 
-def _stage(client: TestClient, tenant: str, origin: str, token: str) -> Response:
+def _stage(
+    client: TestClient, tenant: str, origin: str, token: str
+) -> _TestClientResponse:
     return client.post(
         f"/onboarding/{tenant}",
         params={
